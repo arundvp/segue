@@ -94,7 +94,7 @@ export function fuzzyMatch(heard: string, scriptWord: string): boolean {
   }
   const shorter = a.length <= b.length ? a : b;
   const longer = a.length <= b.length ? b : a;
-  return shorter.length >= 3 && longer.startsWith(shorter) && longer.length - shorter.length <= 6;
+  return shorter.length >= 3 && longer.startsWith(shorter) && longer.length - shorter.length <= 8;
 }
 
 export function alignWord(

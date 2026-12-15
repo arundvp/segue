@@ -71,6 +71,23 @@ describe('Session', () => {
     expect(session.state.ledger.points[0].status).toBe('said');
   });
 
+  it('rejects a bridge that mentions a short greeting point', async () => {
+    const session = new Session([{ id: 'p1', text: 'Hi Arun!!', must: true }], 60, {
+      ...quick,
+      bridgeFn: async () => ({
+        text: 'The system and app are met, and for Arun.',
+        model: 'm',
+        ttftMs: 1,
+        totalMs: 2,
+        ok: true,
+      }),
+    });
+    session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.state.bridge).toBe('');
+    expect(session.state.error).toContain('repeats the next point');
+  });
+
   it('rejects a bridge that repeats the next point', async () => {
     const session = new Session(points, 60, {
       ...quick,

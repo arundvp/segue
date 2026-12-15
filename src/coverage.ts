@@ -43,8 +43,10 @@ export class Coverage {
     for (const point of pendingPoints(ledger)) {
       const indices = this.byPoint.get(point.id) ?? [];
       if (indices.length === 0) continue;
-      const hits = indices.filter(matched).length;
-      if (hits / indices.length >= 0.7) {
+      const content = indices.filter((index) => !isCommon(this.script[index].word));
+      const pool = content.length > 0 ? content : indices;
+      const hits = pool.filter(matched).length;
+      if (pool.length > 0 && hits / pool.length >= 0.6) {
         said.push(point.id);
         for (const index of indices) {
           if (!matched(index) && !missing.includes(this.script[index].word)) {

@@ -56,6 +56,10 @@ export function chipsFor(ledger: Ledger, order: string[]): Chip[] {
 
 export function repeatsPoint(bridge: string, nextText: string): boolean {
   const clean = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const next = clean(nextText);
-  return next.split(' ').length >= 2 && clean(bridge).endsWith(next);
+  const nextWords = clean(nextText).split(' ').filter(Boolean);
+  const text = clean(bridge);
+  if (nextWords.length <= 2) {
+    return nextWords.some((word) => word.length >= 3 && (' ' + text + ' ').includes(' ' + word + ' '));
+  }
+  return text.endsWith(nextWords.join(' '));
 }
