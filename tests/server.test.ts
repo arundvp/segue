@@ -49,6 +49,7 @@ const post = (base: string, body: unknown) =>
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe('POST /plan', () => {
@@ -161,6 +162,50 @@ describe('POST /plan', () => {
       const body = await res.json();
       expect(body.error).toContain('500');
       expect(body.error).toContain('boom');
+    });
+  });
+});
+
+describe('POST /transcribe', () => {
+  it('forwards the audio window to the Fireworks transcription endpoint', async () => {
+    vi.stubEnv('FIREWORKS_API_KEY', 'asr-key');
+    let seenUrl = '';
+    let seenModel: unknown = null;
+    const fake = (async (input: unknown, init?: RequestInit) => {
+      seenUrl = String(input);
+      seenModel = (init?.body as FormData).get('model');
+      return new Response(JSON.stringify({ text: 'hello world' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    const client = fetch;
+    vi.stubGlobal('fetch', fake);
+
+    await withServer({ log: () => {} }, async (base) => {
+      const res = await client(base + '/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'audio/wav' },
+        body: new Uint8Array(320),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ text: 'hello world' });
+    });
+
+    expect(seenUrl).toBe('https://api.fireworks.ai/inference/v1/audio/transcriptions');
+    expect(seenModel).toBe('whisper-v3');
+  });
+
+  it('answers 500 without a key', async () => {
+    vi.stubEnv('FIREWORKS_API_KEY', '');
+    const client = fetch;
+    await withServer({ log: () => {} }, async (base) => {
+      const res = await client(base + '/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'audio/wav' },
+        body: new Uint8Array(320),
+      });
+      expect(res.status).toBe(500);
     });
   });
 });

@@ -1,4 +1,5 @@
 import express from 'express';
+import { transcribeRouter } from './transcribe.ts';
 import { pathToFileURL } from 'node:url';
 
 const MODEL = 'auto';
@@ -119,6 +120,7 @@ export async function plan(args: PlanArgs): Promise<PlanResult> {
 export function createApp(options: AppOptions = {}) {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  app.use('/transcribe', transcribeRouter());
 
   app.post('/plan', async (request, response) => {
     const prompt = (request.body as { prompt?: unknown } | undefined)?.prompt;

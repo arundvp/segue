@@ -1,6 +1,6 @@
 import { Session } from './session.ts';
 import type { SessionState } from './view.ts';
-import { startMic, type Mic } from './sources/mic.ts';
+import { startWhisper, type Whisper } from './sources/whisper.ts';
 import type { PointInput } from './ledger.ts';
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -52,7 +52,7 @@ export function startUi(): void {
   const chipsZone = byId('chips');
 
   let session: Session | null = null;
-  let mic: Mic | null = null;
+  let mic: Whisper | null = null;
   let timer: number | null = null;
 
   const fill = (zone: HTMLElement, lines: string[]): void => {
@@ -99,7 +99,7 @@ export function startUi(): void {
     renderChips(state);
   };
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     error.textContent = '';
     const points = parsePoints(pointsInput.value);
@@ -114,13 +114,13 @@ export function startUi(): void {
     render();
 
     try {
-      mic = startMic({
+      mic = await startWhisper({
         onWords: (words) => {
           session?.hear(words);
           render();
         },
         onError: (message) => {
-          error.textContent = 'speech recognition: ' + message;
+          error.textContent = 'transcription: ' + message;
         },
       });
     } catch (thrown) {

@@ -62,10 +62,11 @@ model.
 - **Latency is the model, not the app.** The scheduler call is small, but
   `auto` sometimes lands on a 20-35 s route. Setting `FIREWORKS_MODEL` in
   `.env` pins a faster one.
-- **Speech recognition is the floor on accuracy.** Alignment is exact against
-  the script, but a misheard word shows up as a missed word; the tracker cannot
-  tell the two apart. Only final recognition results are used, so tracking
-  lags a phrase.
+- **Speech-to-text is the floor on accuracy.** The page records the microphone
+  in rolling 6-second windows and sends each to `/transcribe`, which forwards
+  to Whisper on Fireworks (`FIREWORKS_ASR_MODEL`, default `whisper-v3`).
+  Windows are deduplicated by overlap, but a misheard word still shows up as a
+  missed word; the tracker cannot tell the two apart.
 - **The model chooses order and drops only.** It never writes words, so it
   cannot invent facts — but it also cannot shorten or paraphrase a point to fit
   the clock; it drops optional points instead, and never a must-say point.
