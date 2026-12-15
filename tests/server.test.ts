@@ -215,7 +215,7 @@ describe('GET /config', () => {
     vi.stubEnv('SPEECH_SOURCE', '');
     await withServer({ log: () => {} }, async (base) => {
       const res = await fetch(base + '/config');
-      expect(await res.json()).toEqual({ speechSource: 'chrome' });
+      expect(await res.json()).toEqual({ speechSource: 'chrome', speechLang: 'en-IN' });
     });
   });
 
@@ -223,7 +223,7 @@ describe('GET /config', () => {
     vi.stubEnv('SPEECH_SOURCE', 'whisper');
     await withServer({ log: () => {} }, async (base) => {
       const res = await fetch(base + '/config');
-      expect(await res.json()).toEqual({ speechSource: 'whisper' });
+      expect(await res.json()).toEqual({ speechSource: 'whisper', speechLang: 'en-IN' });
     });
   });
 });

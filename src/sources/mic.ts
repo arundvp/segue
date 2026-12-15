@@ -31,7 +31,7 @@ export interface Mic {
   stop(): void;
 }
 
-export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor): Mic {
+export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = 'en-US'): Mic {
   const Recognition = ctor ?? defaultRecognition();
   if (!Recognition) {
     throw new Error('Speech recognition is not available in this browser');
@@ -44,7 +44,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor): Mic {
     const recognition = new Recognition();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = 'en-US';
+    recognition.lang = lang;
 
     let emitted = 0;
     recognition.onresult = (event) => {

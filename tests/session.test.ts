@@ -101,6 +101,13 @@ describe('Session', () => {
     expect(session.state.missed).toContain('beta');
   });
 
+  it('keeps the full transcript while the ledger keeps the last three sentences', () => {
+    const session = new Session(points, 60);
+    session.hear(['one.', 'two.', 'three.', 'four.']);
+    expect(session.state.transcript).toEqual(['one.', 'two.', 'three.', 'four.']);
+    expect(session.state.ledger.spoken).toEqual(['two.', 'three.', 'four.']);
+  });
+
   it('records tangents in the spoken history', () => {
     const session = new Session(points, 60, quick);
     session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz', 'outro.']);

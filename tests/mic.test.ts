@@ -119,6 +119,11 @@ describe('startMic', () => {
     ]);
   });
 
+  it('uses the configured recognition language', () => {
+    startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor, 'en-IN');
+    expect(FakeRecognition.instances[0].lang).toBe('en-IN');
+  });
+
   it('restarts when recognition ends', () => {
     startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor);
     FakeRecognition.instances[0].onend?.();

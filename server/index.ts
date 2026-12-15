@@ -125,6 +125,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/config', (_request, response) => {
     response.json({
       speechSource: process.env.SPEECH_SOURCE === 'whisper' ? 'whisper' : 'chrome',
+      speechLang: process.env.SPEECH_LANG || 'en-IN',
     });
   });
 

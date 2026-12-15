@@ -57,6 +57,7 @@ export function startUi(): void {
   let timer: number | null = null;
   let speechError = '';
   let quiet = 0;
+  let finished = false;
 
   const fill = (zone: HTMLElement, lines: string[]): void => {
     zone.replaceChildren(
@@ -97,7 +98,7 @@ export function startUi(): void {
     error.textContent = speechError || state.error || (quiet >= 6
       ? 'No speech detected yet. Check Chrome’s microphone permission and selected input.'
       : '');
-    fill(spokenZone, state.partial ? [...state.ledger.spoken, state.partial] : state.ledger.spoken);
+    fill(spokenZone, state.partial ? [...state.transcript, state.partial] : state.transcript);
     fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
     fill(frozenZone, state.bridge ? [state.bridge, ...state.frozen] : state.frozen);
     fill(plannedZone, state.planned.map((line) => line.id + ' · ' + line.text));
@@ -109,6 +110,7 @@ export function startUi(): void {
     error.textContent = '';
     speechError = '';
     quiet = 0;
+    finished = false;
     const points = parsePoints(pointsInput.value);
     const minutes = Number(minutesInput.value);
     if (points.length === 0 || !Number.isFinite(minutes) || minutes <= 0) {
@@ -122,25 +124,25 @@ export function startUi(): void {
     render();
 
     const onWords = (words: string[]): void => {
-      if (session !== active || words.length === 0) return;
+      if (session !== active || finished || words.length === 0) return;
       quiet = 0;
       speechError = '';
       active.hear(words);
       render();
     };
     const onError = (message: string): void => {
-      if (session !== active) return;
+      if (session !== active || finished) return;
       speechError = 'Speech input: ' + message;
       render();
     };
     try {
       const response = await fetch('/config');
       if (!response.ok) throw new Error('Configuration request failed (' + response.status + ')');
-      const config = (await response.json()) as { speechSource?: string };
+      const config = (await response.json()) as { speechSource?: string; speechLang?: string };
       if (session !== active) return;
       const source = config.speechSource === 'whisper'
         ? await startWhisper({ onWords, onError })
-        : startMic({ onWords, onError });
+        : startMic({ onWords, onError }, undefined, config.speechLang || 'en-IN');
       if (session !== active) {
         source.stop();
         return;
@@ -151,9 +153,23 @@ export function startUi(): void {
     }
     if (session !== active) return;
     timer = window.setInterval(() => {
+      if (finished) return;
       active.tick(1);
-      const { ledger, partial } = active.state;
-      if (ledger.spoken.length === 0 && !partial) quiet += 1;
+      const state = active.state;
+      const remaining = state.ledger.targetSec - state.ledger.elapsedSec;
+      if (remaining <= 0) {
+        finished = true;
+        mic?.stop();
+        mic = null;
+        if (timer !== null) {
+          window.clearInterval(timer);
+          timer = null;
+        }
+        active.stop();
+        render();
+        return;
+      }
+      if (state.transcript.length === 0 && !state.partial) quiet += 1;
       render();
     }, 1000);
   });
@@ -173,6 +189,7 @@ export function startUi(): void {
     status.textContent = 'idle';
     served.textContent = '';
     error.textContent = '';
+    finished = false;
     fill(spokenZone, []);
     fill(missedZone, []);
     fill(frozenZone, []);

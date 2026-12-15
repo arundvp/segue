@@ -44,6 +44,7 @@ export class Session {
   private align: AlignState = initialAlignState();
   private script: ScriptWord[];
   private buffer: string[] = [];
+  private transcript: string[] = [];
   private order: string[] = [];
   private frozen: string[] = [];
   private missed: string[] = [];
@@ -78,6 +79,7 @@ export class Session {
       chips: chipsFor(ledger, order),
       bridge: this.bridgeText,
       partial: this.buffer.join(' '),
+      transcript: this.transcript,
       model: this.model,
       rewriteMs: this.rewriteMs,
       rewriting: this.rewriting,
@@ -134,7 +136,9 @@ export class Session {
   private pushSentenceWord(word: string): void {
     this.buffer.push(word);
     if (/[.!?]$/.test(word) || this.buffer.length >= SENTENCE_CAP) {
-      this.ledger = markSpoken(this.ledger, this.buffer.join(' '));
+      const sentence = this.buffer.join(' ');
+      this.transcript = [...this.transcript, sentence];
+      this.ledger = markSpoken(this.ledger, sentence);
       this.buffer = [];
     }
   }

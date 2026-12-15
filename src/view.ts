@@ -25,6 +25,7 @@ export interface SessionState {
   keptReason: string;
   bridge: string;
   partial: string;
+  transcript: string[];
   missed: string[];
 }
 
