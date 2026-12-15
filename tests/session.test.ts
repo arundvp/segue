@@ -162,6 +162,16 @@ describe('Session', () => {
     expect(session.state.keptReason).toContain('kept');
   });
 
+  it('collects missed script words', () => {
+    const session = new Session(points, 60, ['voice'], {
+      planFn: async () => outcome([], true),
+      offScriptDelayMs: 0,
+      cooldownMs: 0,
+    });
+    session.hear(['alpha', 'zeta']);
+    expect(session.state.missed).toContain('beta');
+  });
+
   it('surfaces planner errors', async () => {
     const session = new Session(points, 60, ['voice'], {
       planFn: async () => {

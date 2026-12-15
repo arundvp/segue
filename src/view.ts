@@ -19,6 +19,7 @@ export interface SessionState {
   rewriting: boolean;
   error: string;
   keptReason: string;
+  missed: string[];
 }
 
 export const FROZEN_COUNT = 2;

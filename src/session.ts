@@ -57,6 +57,7 @@ export class Session {
   private rewriting = false;
   private error = '';
   private keptReason = '';
+  private missed: string[] = [];
   private spokenWords = 0;
   private generation = 0;
   private offSince: number | null = null;
@@ -76,9 +77,9 @@ export class Session {
   }
 
   get state(): SessionState {
-    const { ledger, frozen, model, rewriteMs, rewriting, error, keptReason } = this;
+    const { ledger, frozen, model, rewriteMs, rewriting, error, keptReason, missed } = this;
     return {
-      ledger, frozen, model, rewriteMs, rewriting, error, keptReason,
+      ledger, frozen, model, rewriteMs, rewriting, error, keptReason, missed,
       planned: plannedForDisplay(this.planLines),
       chips: chipsFor(ledger, this.planLines),
     };
@@ -97,6 +98,7 @@ export class Session {
       this.pushSentenceWord(raw);
       const heard = alignWord(this.align, raw, this.script);
       this.align = heard.state;
+      if (heard.missed.length > 0) this.missed = [...this.missed, ...heard.missed].slice(-100);
       const matched = heard.position > 0 ? this.script[heard.position - 1] : undefined;
       if (matched && this.lastIndex.get(matched.pointId) === heard.position - 1) {
         this.ledger = markSaid(this.ledger, matched.pointId);

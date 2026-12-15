@@ -50,6 +50,7 @@ export function startUi(): void {
   const minutesInput = byId<HTMLInputElement>('minutes');
   const voiceInput = byId<HTMLTextAreaElement>('voice');
   const spokenZone = byId('spoken');
+  const missedZone = byId('missed');
   const frozenZone = byId('frozen');
   const plannedZone = byId('planned');
   const chipsZone = byId('chips');
@@ -96,6 +97,7 @@ export function startUi(): void {
       : '';
     error.textContent = state.error;
     fill(spokenZone, state.ledger.spoken);
+    fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
     fill(frozenZone, state.frozen);
     fill(plannedZone, state.planned.map(lineText).filter(Boolean));
     renderChips(state);
@@ -155,6 +157,7 @@ export function startUi(): void {
     status.textContent = 'idle';
     served.textContent = '';
     fill(spokenZone, []);
+    fill(missedZone, []);
     fill(frozenZone, []);
     fill(plannedZone, []);
     chipsZone.replaceChildren();

@@ -172,6 +172,16 @@ describe('skip detection', () => {
     expect(last.state.position).toBe(2);
   });
 
+  it('reports the exact words skipped inside a point', () => {
+    const s = buildScript(
+      createLedger([{ id: 'p1', text: 'alpha beta gamma delta', must: true }], 600).points,
+    );
+    const first = alignWord(initialAlignState(), 'alpha', s);
+    const last = alignWord(first.state, 'delta', s);
+    expect(last.missed).toEqual(['beta', 'gamma']);
+    expect(last.event).toBe('ON_SCRIPT');
+  });
+
   it('stays on script for words inside the current point', () => {
     const s = script();
     const last = alignWord(initialAlignState(), 'beta', s);

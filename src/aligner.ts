@@ -32,6 +32,7 @@ export interface AlignOutcome {
   event: AlignEvent;
   position: number;
   skipped: string[];
+  missed: string[];
 }
 
 export function initialAlignState(): AlignState {
@@ -64,7 +65,7 @@ export function alignWord(
 ): AlignOutcome {
   const word = normalize(incoming);
   if (!word) {
-    return { state, event: 'ON_SCRIPT', position: state.position, skipped: [] };
+    return { state, event: 'ON_SCRIPT', position: state.position, skipped: [], missed: [] };
   }
 
   const windowEnd = Math.min(script.length, state.position + WINDOW);
@@ -88,12 +89,14 @@ export function alignWord(
       event: unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT',
       position: state.position,
       skipped: [],
+      missed: [],
     };
   }
 
   const position = found + 1;
   const next: AlignState = { position, unmatched: 0 };
   const there = script[found].pointId;
+  const missed = script.slice(state.position, found).map((word) => word.word);
 
   if (here !== undefined && here !== there) {
     const skipped: string[] = [];
@@ -103,8 +106,8 @@ export function alignWord(
         skipped.push(id);
       }
     }
-    return { state: next, event: 'SKIPPED', position, skipped };
+    return { state: next, event: 'SKIPPED', position, skipped, missed };
   }
 
-  return { state: next, event: 'ON_SCRIPT', position, skipped: [] };
+  return { state: next, event: 'ON_SCRIPT', position, skipped: [], missed };
 }
