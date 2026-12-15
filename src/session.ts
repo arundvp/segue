@@ -33,6 +33,10 @@ export interface SessionDeps {
 
 const SENTENCE_CAP = 25;
 const MIN_WORDS_FOR_DRIFT = 20;
+const MIN_WORDS_FOR_PACE = 10;
+const MIN_SECONDS_FOR_PACE = 5;
+const MIN_PACE = 60;
+const MAX_PACE = 300;
 
 export class Session {
   private ledger: Ledger;
@@ -49,6 +53,7 @@ export class Session {
   private error = '';
   private spokenWords = 0;
   private generation = 0;
+  private stateTriggered = false;
   private controller: AbortController | null = null;
 
   constructor(
@@ -84,6 +89,7 @@ export class Session {
 
   hear(words: string[]): void {
     for (const raw of words) {
+      const stateBefore = this.ledger.state;
       this.spokenWords += 1;
       const heard = alignWord(this.align, raw, this.script);
       this.align = heard.state;
@@ -101,6 +107,10 @@ export class Session {
         }
         this.pushSentenceWord(raw);
       }
+      if (this.ledger.state !== stateBefore) {
+        this.stateTriggered =
+          this.ledger.state === 'OFF_SCRIPT' || this.ledger.state === 'SKIPPED';
+      }
     }
     this.measure();
     this.maybeRewrite();
@@ -111,10 +121,14 @@ export class Session {
   }
 
   private measure(): void {
-    if (this.spokenWords === 0 || this.ledger.elapsedSec <= 0) {
+    if (
+      this.spokenWords < MIN_WORDS_FOR_PACE ||
+      this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE
+    ) {
       return;
     }
-    this.ledger = setPace(this.ledger, (this.spokenWords / this.ledger.elapsedSec) * 60);
+    const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;
+    this.ledger = setPace(this.ledger, Math.min(MAX_PACE, Math.max(MIN_PACE, pace)));
   }
 
   private pushSentenceWord(word: string): void {
@@ -126,12 +140,14 @@ export class Session {
   }
 
   private maybeRewrite(): void {
-    const stateChanged =
-      this.ledger.state !== this.baseline.state &&
-      (this.ledger.state === 'OFF_SCRIPT' || this.ledger.state === 'SKIPPED');
+    const entered = this.stateTriggered;
+    this.stateTriggered = false;
     const drift =
       this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
-    if (stateChanged || drift) {
+    if (entered || drift) {
+      // Move the baseline to now so the same state does not re-trigger on
+      // every word while the rewrite is in flight.
+      this.baseline = this.ledger;
       void this.rewrite();
     }
   }

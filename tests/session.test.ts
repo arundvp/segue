@@ -58,7 +58,7 @@ describe('Session', () => {
     await flush();
     expect(pending).toHaveLength(1);
 
-    session.hear(['zz']);
+    session.hear(['gamma', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
     await flush();
     expect(pending).toHaveLength(2);
     expect(pending[0].signal?.aborted).toBe(true);
@@ -81,6 +81,29 @@ describe('Session', () => {
     expect(session.state.planned).toEqual([]);
     expect(session.state.frozen).toEqual([]);
     expect(session.state.ledger.state).toBe('OFF_SCRIPT');
+  });
+
+  it('fires once for a whole off-script stretch, not per word', async () => {
+    let calls = 0;
+    const planFn = async () => {
+      calls += 1;
+      return outcome([{ kind: 'point', id: 'p3', text: 'one plan' }]);
+    };
+    const session = new Session(points, 60, ['voice'], { planFn });
+    session.hear(['alpha', 'beta']);
+    session.hear(Array.from({ length: 20 }, () => 'zz'));
+    await flush();
+    expect(calls).toBe(1);
+  });
+
+  it('keeps the default pace until there is enough speech to measure', () => {
+    const session = new Session(points, 60, ['voice']);
+    session.tick(1);
+    session.hear(['alpha']);
+    expect(session.state.ledger.paceWpm).toBe(150);
+    session.tick(5);
+    session.hear(['beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa']);
+    expect(session.state.ledger.paceWpm).toBe(100);
   });
 
   it('surfaces planner errors', async () => {
