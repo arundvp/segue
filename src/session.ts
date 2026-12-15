@@ -29,6 +29,8 @@ import {
 export interface SessionDeps {
   planFn?: (input: PlannerInput) => Promise<PlanOutcome>;
   now?: () => number;
+  offScriptDelayMs?: number;
+  cooldownMs?: number;
 }
 
 const SENTENCE_CAP = 25;
@@ -37,6 +39,8 @@ const MIN_WORDS_FOR_PACE = 10;
 const MIN_SECONDS_FOR_PACE = 5;
 const MIN_PACE = 60;
 const MAX_PACE = 300;
+const OFF_SCRIPT_DELAY_MS = 3000;
+const COOLDOWN_MS = 10000;
 
 export class Session {
   private ledger: Ledger;
@@ -53,7 +57,8 @@ export class Session {
   private error = '';
   private spokenWords = 0;
   private generation = 0;
-  private stateTriggered = false;
+  private offSince: number | null = null;
+  private lastRewriteAt = Number.NEGATIVE_INFINITY;
   private controller: AbortController | null = null;
 
   constructor(
@@ -69,15 +74,11 @@ export class Session {
   }
 
   get state(): SessionState {
+    const { ledger, frozen, model, rewriteMs, rewriting, error } = this;
     return {
-      ledger: this.ledger,
-      frozen: this.frozen,
+      ledger, frozen, model, rewriteMs, rewriting, error,
       planned: plannedForDisplay(this.planLines),
-      chips: chipsFor(this.ledger, this.planLines),
-      model: this.model,
-      rewriteMs: this.rewriteMs,
-      rewriting: this.rewriting,
-      error: this.error,
+      chips: chipsFor(ledger, this.planLines),
     };
   }
 
@@ -108,8 +109,8 @@ export class Session {
         this.pushSentenceWord(raw);
       }
       if (this.ledger.state !== stateBefore) {
-        this.stateTriggered =
-          this.ledger.state === 'OFF_SCRIPT' || this.ledger.state === 'SKIPPED';
+        const off = this.ledger.state !== 'ON_SCRIPT';
+        this.offSince = off ? (this.offSince ?? this.nowMs()) : null;
       }
     }
     this.measure();
@@ -121,10 +122,7 @@ export class Session {
   }
 
   private measure(): void {
-    if (
-      this.spokenWords < MIN_WORDS_FOR_PACE ||
-      this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE
-    ) {
+    if (this.spokenWords < MIN_WORDS_FOR_PACE || this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE) {
       return;
     }
     const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;
@@ -140,16 +138,24 @@ export class Session {
   }
 
   private maybeRewrite(): void {
-    const entered = this.stateTriggered;
-    this.stateTriggered = false;
+    const now = this.nowMs();
+    const delay = this.deps.offScriptDelayMs ?? OFF_SCRIPT_DELAY_MS;
+    const cooldown = this.deps.cooldownMs ?? COOLDOWN_MS;
+    const sustained = this.offSince !== null && now - this.offSince >= delay;
     const drift =
       this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
-    if (entered || drift) {
-      // Move the baseline to now so the same state does not re-trigger on
-      // every word while the rewrite is in flight.
-      this.baseline = this.ledger;
-      void this.rewrite();
+    if ((!sustained && !drift) || now - this.lastRewriteAt < cooldown) {
+      return;
     }
+    // One rewrite per episode, with the drift baseline moved to now.
+    this.offSince = null;
+    this.lastRewriteAt = now;
+    this.baseline = this.ledger;
+    void this.rewrite();
+  }
+
+  private nowMs(): number {
+    return (this.deps.now ?? (() => performance.now()))();
   }
 
   private async rewrite(): Promise<void> {
@@ -159,7 +165,7 @@ export class Session {
     const generation = (this.generation += 1);
     this.rewriting = true;
     this.error = '';
-    const started = (this.deps.now ?? (() => performance.now()))();
+    const started = this.nowMs();
 
     try {
       const outcome = await (this.deps.planFn ?? plan)({
@@ -169,22 +175,16 @@ export class Session {
         planUrl: '/plan',
         signal: controller.signal,
       });
-      if (generation !== this.generation) {
-        return;
-      }
-      if (!outcome.kept) {
-        this.apply(outcome.lines);
-      }
+      if (generation !== this.generation) return;
+      if (!outcome.kept) this.apply(outcome.lines);
       this.model = outcome.replies.at(-1)?.model ?? '';
-      this.rewriteMs = Math.round((this.deps.now ?? (() => performance.now()))() - started);
+      this.rewriteMs = Math.round(this.nowMs() - started);
     } catch (error) {
       if (generation === this.generation && !controller.signal.aborted) {
         this.error = error instanceof Error ? error.message : String(error);
       }
     } finally {
-      if (generation === this.generation) {
-        this.rewriting = false;
-      }
+      if (generation === this.generation) this.rewriting = false;
     }
   }
 

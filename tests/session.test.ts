@@ -35,7 +35,7 @@ describe('Session', () => {
       { kind: 'point', id: 'p2', text: 'point two' },
       { kind: 'point', id: 'p3', text: 'point three' },
     ];
-    const session = new Session(points, 60, ['voice'], { planFn: passThrough(lines) });
+    const session = new Session(points, 60, ['voice'], { planFn: passThrough(lines), offScriptDelayMs: 0, cooldownMs: 0 });
     session.hear(['alpha', 'beta']);
     session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
     await flush();
@@ -53,7 +53,7 @@ describe('Session', () => {
     const planFn = (input: PlannerInput) =>
       new Promise<PlanOutcome>((resolve) => pending.push({ resolve, signal: input.signal }));
 
-    const session = new Session(points, 60, ['voice'], { planFn });
+    const session = new Session(points, 60, ['voice'], { planFn, offScriptDelayMs: 0, cooldownMs: 0 });
     session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
     await flush();
     expect(pending).toHaveLength(1);
@@ -89,7 +89,7 @@ describe('Session', () => {
       calls += 1;
       return outcome([{ kind: 'point', id: 'p3', text: 'one plan' }]);
     };
-    const session = new Session(points, 60, ['voice'], { planFn });
+    const session = new Session(points, 60, ['voice'], { planFn, offScriptDelayMs: 0, cooldownMs: 0 });
     session.hear(['alpha', 'beta']);
     session.hear(Array.from({ length: 20 }, () => 'zz'));
     await flush();
@@ -106,11 +106,31 @@ describe('Session', () => {
     expect(session.state.ledger.paceWpm).toBe(100);
   });
 
+  it('waits for off script to last before asking', async () => {
+    let calls = 0;
+    let t = 0;
+    const session = new Session(points, 60, ['voice'], {
+      now: () => t,
+      planFn: async () => {
+        calls += 1;
+        return outcome([]);
+      },
+    });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    expect(calls).toBe(0);
+    t = 3000;
+    session.hear(['zz']);
+    await flush();
+    expect(calls).toBe(1);
+  });
+
   it('surfaces planner errors', async () => {
     const session = new Session(points, 60, ['voice'], {
       planFn: async () => {
         throw new Error('plan request failed (500): boom');
       },
+      offScriptDelayMs: 0, cooldownMs: 0,
     });
     session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
     await flush();
@@ -120,6 +140,7 @@ describe('Session', () => {
   it('labels must-say chips said, scheduled or at risk', async () => {
     const session = new Session(points, 60, ['voice'], {
       planFn: passThrough([{ kind: 'point', id: 'p3', text: 'point three' }]),
+      offScriptDelayMs: 0, cooldownMs: 0,
     });
     session.hear(['alpha', 'beta']);
     session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
