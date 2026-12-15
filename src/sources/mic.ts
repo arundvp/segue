@@ -46,18 +46,17 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor): Mic {
     recognition.interimResults = true;
     recognition.lang = 'en-US';
 
-    let sent: string[] = [];
+    let emitted = 0;
     recognition.onresult = (event) => {
       const all: string[] = [];
       for (let i = 0; i < event.results.length; i += 1) {
         all.push(...event.results[i][0].transcript.split(/\s+/).filter(Boolean));
       }
-      const prefixOk = sent.every((word, index) => all[index] === word);
-      if (!prefixOk || all.length <= sent.length) {
+      if (all.length <= emitted) {
         return;
       }
-      const fresh = all.slice(sent.length);
-      sent = all;
+      const fresh = all.slice(emitted);
+      emitted = all.length;
       handlers.onWords(fresh);
     };
 

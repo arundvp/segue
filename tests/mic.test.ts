@@ -65,6 +65,60 @@ describe('startMic', () => {
     expect(onWords.mock.calls[1][0]).toEqual(['second', 'part']);
   });
 
+  it('keeps emitting after Chrome capitalizes or punctuates a sent word', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hi')] });
+    r.onresult?.({ results: [finalResult('Hi Arun!!')] });
+    r.onresult?.({ results: [finalResult('Hi Arun!!'), finalResult('Welcome.')] });
+    expect(onWords.mock.calls).toEqual([
+      [['hi']],
+      [['Arun!!']],
+      [['Welcome.']],
+    ]);
+  });
+
+  it('continues after a revised transcript instead of stalling', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hello there')] });
+    r.onresult?.({ results: [finalResult('hello world again')] });
+    r.onresult?.({ results: [finalResult('hello world again'), interimResult('next')] });
+    expect(onWords.mock.calls).toEqual([
+      [['hello', 'there']],
+      [['again']],
+      [['next']],
+    ]);
+  });
+
+  it('does not re-emit words when a transcript shrinks and grows back', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hello world')] });
+    r.onresult?.({ results: [interimResult('hello')] });
+    r.onresult?.({ results: [interimResult('hello world')] });
+    r.onresult?.({ results: [interimResult('hello world again')] });
+    expect(onWords.mock.calls).toEqual([
+      [['hello', 'world']],
+      [['again']],
+    ]);
+  });
+
+  it('starts fresh after recognition restarts', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')] });
+    FakeRecognition.instances[0].onend?.();
+    FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')] });
+    expect(onWords.mock.calls).toEqual([
+      [['hi']],
+      [['next']],
+    ]);
+  });
+
   it('restarts when recognition ends', () => {
     startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor);
     FakeRecognition.instances[0].onend?.();
