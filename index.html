@@ -4,9 +4,49 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Segue</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 60rem; padding: 1.5rem; }
+      header { display: flex; gap: 2rem; align-items: baseline; flex-wrap: wrap; }
+      #clock { font-size: 2rem; font-variant-numeric: tabular-nums; }
+      #served, #status { font-size: 0.9rem; }
+      section { border-top: 1px solid #999; padding: 0.75rem 0; }
+      section h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 0.25rem; }
+      #spoken p, #frozen p, #planned p { margin: 0 0 0.25rem; }
+      #frozen p { font-size: 1.4rem; }
+      #chips { display: flex; gap: 0.5rem; flex-wrap: wrap; padding: 0.75rem 0; }
+      .chip { border: 1px solid #999; padding: 0.15rem 0.5rem; font-size: 0.85rem; }
+      form { display: grid; gap: 0.75rem; max-width: 40rem; }
+      textarea, input, button { font: inherit; }
+      [hidden] { display: none !important; }
+      #error { color: #900; }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <header>
+      <div id="clock">--:--</div>
+      <div id="status">idle</div>
+      <div id="served"></div>
+    </header>
+    <p id="error" role="alert"></p>
+    <main id="live" hidden>
+      <div id="chips"></div>
+      <section><h2>Spoken</h2><div id="spoken"></div></section>
+      <section><h2>Frozen</h2><div id="frozen"></div></section>
+      <section><h2>Planned</h2><div id="planned"></div></section>
+      <button id="stop" type="button">Stop</button>
+    </main>
+    <form id="setup">
+      <label>Bullet points, one per line. Start a line with * for must-say.
+        <textarea id="points" rows="8" required></textarea>
+      </label>
+      <label>Target length in minutes
+        <input id="minutes" type="number" min="1" step="0.5" value="5" required />
+      </label>
+      <label>Two or three sentences in your own voice
+        <textarea id="voice" rows="3"></textarea>
+      </label>
+      <button type="submit">Start</button>
+    </form>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,0 +1,183 @@
+import {
+  advanceClock,
+  createLedger,
+  markSaid,
+  markSpoken,
+  setFrozenLines,
+  setPace,
+  setState,
+  type Ledger,
+  type PointInput,
+} from './ledger.ts';
+import {
+  alignWord,
+  buildScript,
+  initialAlignState,
+  type AlignState,
+  type ScriptWord,
+} from './aligner.ts';
+import { plan, shouldRewrite, type PlannerInput, type PlanOutcome } from './planner.ts';
+import type { PlanLine } from './verifier.ts';
+import {
+  chipsFor,
+  plannedForDisplay,
+  spokenLines,
+  FROZEN_COUNT,
+  type SessionState,
+} from './view.ts';
+
+export interface SessionDeps {
+  planFn?: (input: PlannerInput) => Promise<PlanOutcome>;
+  now?: () => number;
+}
+
+const SENTENCE_CAP = 25;
+const MIN_WORDS_FOR_DRIFT = 20;
+
+export class Session {
+  private ledger: Ledger;
+  private baseline: Ledger;
+  private align: AlignState = initialAlignState();
+  private script: ScriptWord[];
+  private lastIndex = new Map<string, number>();
+  private buffer: string[] = [];
+  private planLines: PlanLine[] = [];
+  private frozen: string[] = [];
+  private model = '';
+  private rewriteMs = 0;
+  private rewriting = false;
+  private error = '';
+  private spokenWords = 0;
+  private generation = 0;
+  private controller: AbortController | null = null;
+
+  constructor(
+    points: PointInput[],
+    targetSec: number,
+    private voice: string[],
+    private deps: SessionDeps = {},
+  ) {
+    this.ledger = createLedger(points, targetSec);
+    this.baseline = this.ledger;
+    this.script = buildScript(this.ledger.points);
+    this.script.forEach((word, index) => this.lastIndex.set(word.pointId, index));
+  }
+
+  get state(): SessionState {
+    return {
+      ledger: this.ledger,
+      frozen: this.frozen,
+      planned: plannedForDisplay(this.planLines),
+      chips: chipsFor(this.ledger, this.planLines),
+      model: this.model,
+      rewriteMs: this.rewriteMs,
+      rewriting: this.rewriting,
+      error: this.error,
+    };
+  }
+
+  tick(seconds: number): void {
+    this.ledger = advanceClock(this.ledger, seconds);
+    this.measure();
+    this.maybeRewrite();
+  }
+
+  hear(words: string[]): void {
+    for (const raw of words) {
+      this.spokenWords += 1;
+      const heard = alignWord(this.align, raw, this.script);
+      this.align = heard.state;
+      const matched = heard.position > 0 ? this.script[heard.position - 1] : undefined;
+      if (matched && this.lastIndex.get(matched.pointId) === heard.position - 1) {
+        this.ledger = markSaid(this.ledger, matched.pointId);
+      }
+      if (heard.event === 'SKIPPED') {
+        this.ledger = setState(this.ledger, 'SKIPPED');
+      } else if (heard.event === 'OFF_SCRIPT') {
+        this.ledger = setState(this.ledger, 'OFF_SCRIPT');
+      } else if (heard.event === 'ON_SCRIPT') {
+        if (this.ledger.state !== 'ON_SCRIPT') {
+          this.ledger = setState(this.ledger, 'ON_SCRIPT');
+        }
+        this.pushSentenceWord(raw);
+      }
+    }
+    this.measure();
+    this.maybeRewrite();
+  }
+
+  stop(): void {
+    this.controller?.abort();
+  }
+
+  private measure(): void {
+    if (this.spokenWords === 0 || this.ledger.elapsedSec <= 0) {
+      return;
+    }
+    this.ledger = setPace(this.ledger, (this.spokenWords / this.ledger.elapsedSec) * 60);
+  }
+
+  private pushSentenceWord(word: string): void {
+    this.buffer.push(word);
+    if (/[.!?]$/.test(word) || this.buffer.length >= SENTENCE_CAP) {
+      this.ledger = markSpoken(this.ledger, this.buffer.join(' '));
+      this.buffer = [];
+    }
+  }
+
+  private maybeRewrite(): void {
+    const stateChanged =
+      this.ledger.state !== this.baseline.state &&
+      (this.ledger.state === 'OFF_SCRIPT' || this.ledger.state === 'SKIPPED');
+    const drift =
+      this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
+    if (stateChanged || drift) {
+      void this.rewrite();
+    }
+  }
+
+  private async rewrite(): Promise<void> {
+    this.controller?.abort();
+    const controller = new AbortController();
+    this.controller = controller;
+    const generation = (this.generation += 1);
+    this.rewriting = true;
+    this.error = '';
+    const started = (this.deps.now ?? (() => performance.now()))();
+
+    try {
+      const outcome = await (this.deps.planFn ?? plan)({
+        ledger: this.ledger,
+        voiceSample: this.voice,
+        currentPlan: this.planLines,
+        planUrl: '/plan',
+        signal: controller.signal,
+      });
+      if (generation !== this.generation) {
+        return;
+      }
+      if (!outcome.kept) {
+        this.apply(outcome.lines);
+      }
+      this.model = outcome.replies.at(-1)?.model ?? '';
+      this.rewriteMs = Math.round((this.deps.now ?? (() => performance.now()))() - started);
+    } catch (error) {
+      if (generation === this.generation && !controller.signal.aborted) {
+        this.error = error instanceof Error ? error.message : String(error);
+      }
+    } finally {
+      if (generation === this.generation) {
+        this.rewriting = false;
+      }
+    }
+  }
+
+  private apply(lines: PlanLine[]): void {
+    this.planLines = lines;
+    this.frozen = spokenLines(lines)
+      .slice(0, FROZEN_COUNT)
+      .map((line) => line.text);
+    this.ledger = setState(setFrozenLines(this.ledger, this.frozen), 'ON_SCRIPT');
+    this.baseline = this.ledger;
+  }
+}

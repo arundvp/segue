@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { Session } from '../src/session';
+import type { PlannerInput, PlanOutcome } from '../src/planner';
+import type { PlanLine } from '../src/verifier';
+
+const points = [
+  { id: 'p1', text: 'alpha beta', must: true },
+  { id: 'p2', text: 'gamma delta', must: false },
+  { id: 'p3', text: 'epsilon zeta', must: true },
+  { id: 'p4', text: 'eta theta', must: true },
+];
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const outcome = (lines: PlanLine[], kept = false): PlanOutcome => ({
+  lines,
+  kept,
+  repaired: false,
+  attempts: 3,
+  replies: [{ text: '', model: 'test-model', ttftMs: 1, totalMs: 2, outputTokens: 3 }],
+});
+
+const passThrough = (lines: PlanLine[]) => async () => outcome(lines);
+
+describe('Session', () => {
+  it('marks a point said when its last word is heard', () => {
+    const session = new Session(points, 60, ['voice']);
+    session.hear(['alpha', 'beta']);
+    expect(session.state.ledger.points[0].status).toBe('said');
+  });
+
+  it('asks for a rewrite off script and freezes the first two lines', async () => {
+    const lines: PlanLine[] = [
+      { kind: 'bridge', text: 'bridge line' },
+      { kind: 'point', id: 'p2', text: 'point two' },
+      { kind: 'point', id: 'p3', text: 'point three' },
+    ];
+    const session = new Session(points, 60, ['voice'], { planFn: passThrough(lines) });
+    session.hear(['alpha', 'beta']);
+    session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    const state = session.state;
+    expect(state.frozen).toEqual(['bridge line', 'point two']);
+    expect(state.planned).toEqual([{ kind: 'point', id: 'p3', text: 'point three' }]);
+    expect(state.model).toBe('test-model');
+    expect(state.rewriting).toBe(false);
+    expect(state.ledger.state).toBe('ON_SCRIPT');
+    expect(state.ledger.frozenLines).toEqual(['bridge line', 'point two']);
+  });
+
+  it('cancels an in-flight rewrite when a newer trigger fires', async () => {
+    const pending: Array<{ resolve: (value: PlanOutcome) => void; signal?: AbortSignal }> = [];
+    const planFn = (input: PlannerInput) =>
+      new Promise<PlanOutcome>((resolve) => pending.push({ resolve, signal: input.signal }));
+
+    const session = new Session(points, 60, ['voice'], { planFn });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    expect(pending).toHaveLength(1);
+
+    session.hear(['zz']);
+    await flush();
+    expect(pending).toHaveLength(2);
+    expect(pending[0].signal?.aborted).toBe(true);
+
+    pending[1].resolve(outcome([{ kind: 'point', id: 'p3', text: 'second answer' }]));
+    await flush();
+    expect(session.state.frozen).toEqual(['second answer']);
+
+    pending[0].resolve(outcome([{ kind: 'point', id: 'p3', text: 'first answer' }]));
+    await flush();
+    expect(session.state.frozen).toEqual(['second answer']);
+  });
+
+  it('keeps the current plan when the planner says kept', async () => {
+    const session = new Session(points, 60, ['voice'], {
+      planFn: async () => outcome([], true),
+    });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    expect(session.state.planned).toEqual([]);
+    expect(session.state.frozen).toEqual([]);
+    expect(session.state.ledger.state).toBe('OFF_SCRIPT');
+  });
+
+  it('surfaces planner errors', async () => {
+    const session = new Session(points, 60, ['voice'], {
+      planFn: async () => {
+        throw new Error('plan request failed (500): boom');
+      },
+    });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    expect(session.state.error).toContain('boom');
+  });
+
+  it('labels must-say chips said, scheduled or at risk', async () => {
+    const session = new Session(points, 60, ['voice'], {
+      planFn: passThrough([{ kind: 'point', id: 'p3', text: 'point three' }]),
+    });
+    session.hear(['alpha', 'beta']);
+    session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    const chips = session.state.chips;
+    expect(chips.map((chip) => [chip.id, chip.state])).toEqual([
+      ['p1', 'said'],
+      ['p3', 'scheduled'],
+      ['p4', 'at risk'],
+    ]);
+  });
+});

@@ -14,6 +14,7 @@ export interface PlannerInput {
   voiceSample: string[];
   currentPlan: PlanLine[];
   planUrl?: string;
+  signal?: AbortSignal;
 }
 
 export interface PlanOutcome {
@@ -114,11 +115,12 @@ function proseWords(lines: PlanLine[]): number {
   );
 }
 
-async function callPlan(url: string, prompt: string): Promise<PlanReply> {
+async function callPlan(url: string, prompt: string, signal?: AbortSignal): Promise<PlanReply> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt }),
+    signal,
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
@@ -131,7 +133,7 @@ export async function plan(input: PlannerInput): Promise<PlanOutcome> {
   const url = input.planUrl ?? '/plan';
   const prompt = buildPrompt(input);
   const replies = await Promise.all(
-    Array.from({ length: CANDIDATES }, () => callPlan(url, prompt)),
+    Array.from({ length: CANDIDATES }, () => callPlan(url, prompt, input.signal)),
   );
   const budget = wordBudget(input.ledger);
   let best: { lines: PlanLine[]; distance: number } | null = null;
@@ -163,6 +165,7 @@ export async function plan(input: PlannerInput): Promise<PlanOutcome> {
     url,
     prompt + '\n\nYour previous answer failed this check: ' + reason +
       '. Rewrite the plan so that it passes.',
+    input.signal,
   );
   replies.push(repair);
   const parsed = parsePlan(repair.text, input.ledger);
