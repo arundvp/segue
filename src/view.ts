@@ -24,6 +24,7 @@ export interface SessionState {
   error: string;
   keptReason: string;
   bridge: string;
+  partial: string;
   missed: string[];
 }
 

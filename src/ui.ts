@@ -55,6 +55,8 @@ export function startUi(): void {
   let session: Session | null = null;
   let mic: Mic | Whisper | null = null;
   let timer: number | null = null;
+  let speechError = '';
+  let quiet = 0;
 
   const fill = (zone: HTMLElement, lines: string[]): void => {
     zone.replaceChildren(
@@ -92,8 +94,10 @@ export function startUi(): void {
     served.textContent = state.model
       ? state.model + ' · ' + state.rewriteMs + ' ms' + (state.keptReason ? ' · ' + state.keptReason : '')
       : '';
-    error.textContent = state.error;
-    fill(spokenZone, state.ledger.spoken);
+    error.textContent = speechError || state.error || (quiet >= 6
+      ? 'No speech detected yet. Check Chrome’s microphone permission and selected input.'
+      : '');
+    fill(spokenZone, state.partial ? [...state.ledger.spoken, state.partial] : state.ledger.spoken);
     fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
     fill(frozenZone, state.bridge ? [state.bridge, ...state.frozen] : state.frozen);
     fill(plannedZone, state.planned.map((line) => line.id + ' · ' + line.text));
@@ -103,35 +107,53 @@ export function startUi(): void {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     error.textContent = '';
+    speechError = '';
+    quiet = 0;
     const points = parsePoints(pointsInput.value);
     const minutes = Number(minutesInput.value);
     if (points.length === 0 || !Number.isFinite(minutes) || minutes <= 0) {
       error.textContent = 'Add at least one point and a target length in minutes.';
       return;
     }
-    session = new Session(points, Math.round(minutes * 60));
+    const active = new Session(points, Math.round(minutes * 60));
+    session = active;
     form.hidden = true;
     live.hidden = false;
     render();
 
     const onWords = (words: string[]): void => {
-      session?.hear(words);
+      if (session !== active || words.length === 0) return;
+      quiet = 0;
+      speechError = '';
+      active.hear(words);
+      render();
+    };
+    const onError = (message: string): void => {
+      if (session !== active) return;
+      speechError = 'Speech input: ' + message;
       render();
     };
     try {
-      const config = (await fetch('/config').then((res) => res.json())) as {
-        speechSource?: string;
-      };
-      mic =
-        config.speechSource === 'whisper'
-          ? await startWhisper({ onWords, onError: (message) => (error.textContent = 'transcription: ' + message) })
-          : startMic({ onWords, onError: (message) => (error.textContent = 'speech recognition: ' + message) });
+      const response = await fetch('/config');
+      if (!response.ok) throw new Error('Configuration request failed (' + response.status + ')');
+      const config = (await response.json()) as { speechSource?: string };
+      if (session !== active) return;
+      const source = config.speechSource === 'whisper'
+        ? await startWhisper({ onWords, onError })
+        : startMic({ onWords, onError });
+      if (session !== active) {
+        source.stop();
+        return;
+      }
+      mic = source;
     } catch (thrown) {
-      error.textContent = thrown instanceof Error ? thrown.message : String(thrown);
+      onError(thrown instanceof Error ? thrown.message : String(thrown));
     }
-
+    if (session !== active) return;
     timer = window.setInterval(() => {
-      session?.tick(1);
+      active.tick(1);
+      const { ledger, partial } = active.state;
+      if (ledger.spoken.length === 0 && !partial) quiet += 1;
       render();
     }, 1000);
   });
@@ -150,6 +172,7 @@ export function startUi(): void {
     clock.textContent = '--:--';
     status.textContent = 'idle';
     served.textContent = '';
+    error.textContent = '';
     fill(spokenZone, []);
     fill(missedZone, []);
     fill(frozenZone, []);

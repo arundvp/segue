@@ -67,14 +67,17 @@ export class Session {
   }
 
   get state(): SessionState {
-    const { ledger, frozen, missed } = this;
+    const { ledger, missed } = this;
+    const pending = pendingPoints(ledger);
+    const order = this.order.length ? this.order : pending.map((point) => point.id);
     return {
       ledger,
-      frozen,
+      frozen: this.order.length ? this.frozen : pending.slice(0, FROZEN_COUNT).map((point) => point.text),
       missed,
-      planned: plannedForDisplay(this.order, ledger),
-      chips: chipsFor(ledger, this.order),
+      planned: plannedForDisplay(order, ledger),
+      chips: chipsFor(ledger, order),
       bridge: this.bridgeText,
+      partial: this.buffer.join(' '),
       model: this.model,
       rewriteMs: this.rewriteMs,
       rewriting: this.rewriting,

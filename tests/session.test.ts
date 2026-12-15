@@ -68,20 +68,31 @@ describe('Session', () => {
     expect(state.ledger.points[1].status).toBe('pending');
   });
 
-  it('waits for off script to last before scheduling', () => {
+  it('shows the script from the start and waits for off script to last before rescheduling', () => {
     let t = 0;
     const session = new Session(points, 60, { now: () => t });
+    expect(session.state.frozen).toEqual(['alpha beta', 'gamma delta']);
     session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
-    expect(session.state.frozen).toEqual([]);
+    expect(session.state.ledger.frozenLines).toEqual([]);
     t = 3000;
     session.hear(['zz']);
     expect(session.state.frozen).toEqual(['gamma delta', 'epsilon omega']);
   });
 
-  it('does not schedule once the budget is gone', () => {
+  it('does not reschedule once the budget is gone', () => {
     const session = new Session(points, 0, quick);
+    const before = session.state.ledger.frozenLines;
     session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
-    expect(session.state.frozen).toEqual([]);
+    expect(session.state.ledger.frozenLines).toEqual(before);
+  });
+
+  it('shows the partial sentence as it is heard', () => {
+    const session = new Session(points, 60);
+    session.hear(['hello']);
+    expect(session.state.partial).toBe('hello');
+    session.hear(['there.']);
+    expect(session.state.partial).toBe('');
+    expect(session.state.ledger.spoken).toContain('hello there.');
   });
 
   it('collects missed script words', () => {

@@ -34,7 +34,7 @@ function run(id: string, variant: string) {
   for (const word of words) {
     session.hear([word]);
     session.tick(60 / wpm);
-    if (session.state.frozen.length > 0) break;
+    if (session.state.ledger.frozenLines.length > 0) break;
   }
   return { session, talk };
 }
@@ -45,7 +45,7 @@ describe('full session over every fixture and variant', () => {
       it(id + '/' + variant + ' produces a schedule', () => {
         const { session } = run(id, variant);
         const state = session.state;
-        expect(state.frozen.length).toBeGreaterThan(0);
+        expect(state.ledger.frozenLines.length).toBeGreaterThan(0);
         const scheduled = [...state.frozen, ...state.planned.map((line) => line.id)];
         expect(scheduled.length).toBeGreaterThan(0);
         const mustSay = state.ledger.points.filter((p) => p.must && p.status === 'pending');
@@ -76,17 +76,18 @@ describe('full session over every fixture and variant', () => {
     expect(scheduled).toBeLessThan(talk.points.length);
   });
 
-  it('a perfect read never schedules anything', () => {
+  it('a perfect read keeps the initial schedule', () => {
     const talk = fixture('talk-1');
     const session = new Session(talk.points, talk.targetSec, {
       offScriptDelayMs: 0,
       cooldownMs: 0,
       bridgeFn: async () => bridge,
     });
+    const before = [...session.state.ledger.frozenLines];
     for (const word of talk.points.map((p: { text: string }) => p.text).join(' ').split(/\s+/)) {
       session.hear([word]);
       session.tick(0.4);
     }
-    expect(session.state.frozen).toEqual([]);
+    expect(session.state.ledger.frozenLines).toEqual(before);
   });
 });
