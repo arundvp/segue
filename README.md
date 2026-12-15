@@ -1,10 +1,10 @@
 # Segue
 
-A browser teleprompter that rewrites the unspoken part of a talk after each
-sentence the speaker says. It tracks the script against speech, and when the
-speaker drifts, skips a point, or falls behind the clock, it asks a language
-model for a rewrite of what comes next. A plain-code verifier decides whether a
-rewrite may be shown; the next two lines stay frozen.
+A browser teleprompter for rehearsing a talk. It tracks your speech against
+your script word by word, shows which words you skipped, and when you drift,
+skip a point, or fall behind the clock, it asks a language model to re-schedule
+the remaining points — order and drops only, never new words. The next two
+lines stay frozen.
 
 ## Run it
 
@@ -19,15 +19,20 @@ npm run bench             # runs the replay benchmark (needs the key)
 ```
 
 Open http://localhost:5173 in desktop Chrome, paste bullet points (a line
-starting with `*` is must-say), set the target length, add two or three
-sentences in your own voice, and press Start.
+starting with `*` is must-say), set the target length, and press Start. The
+Missed zone lists script words the tracker saw you skip; chips show must-say
+points as said, scheduled or at risk.
 
 ## Benchmark results
 
 `npm run bench` replays five placeholder talks through four variants each
-(tangent, skip, slow, reorder), asks for a rewrite at the first real trigger,
-and records whether the verified plan passed each check, how long the rewrite
-took, the tokens per second, and the model that served it.
+(tangent, skip, slow, reorder) and records, per scenario, whether the verified
+schedule passed each check (budget, must-say, already-said, duplicate, drop),
+the time from trigger to verified schedule, tokens per second, and the served
+model.
+
+> The table below comes from the earlier prose-rewrite mode and is stale.
+> Re-run `npm run bench` after this change and refresh this section.
 
 | Scenario | Budget | Must-say | Said | Bridge | Sentence | Drop | ms | tok/s | Served model |
 | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |
@@ -52,41 +57,28 @@ took, the tokens per second, and the model that served it.
 | talk-5/slow | pass | pass | pass | pass | pass | pass | 16646 | 566.4 | `deepseek-v4p1-flash-1017-ultrafast` |
 | talk-5/reorder | pass | pass | pass | pass | pass | pass | 15473 | 325.6 | `glm-5p3` |
 
-All 20 scenarios passed all six checks, and none fell back to the current plan.
-Time from trigger to verified rewrite ranged from 5.2 s to 36.5 s, median 12.6 s.
-
 ## Known limits
 
-- **Latency is the main risk.** The benchmark's slowest rewrite took
-  36.5 s; a speaker talks through several sentences in that time. The verifier
-  keeps a late answer from corrupting the plan, but it cannot make the speaker
-  wait. `auto` sometimes lands on a 20-35 s route; setting `FIREWORKS_MODEL` in
+- **Latency is the model, not the app.** The scheduler call is small, but
+  `auto` sometimes lands on a 20-35 s route. Setting `FIREWORKS_MODEL` in
   `.env` pins a faster one.
-- **Tokens per second is not words per second.** `auto` routed calls across
-  `deepseek-v4p1-flash-1017-ultrafast`, `glm-5p3`, `deepseek-v4p1-flash-1017`. The routed DeepSeek models emit reasoning tokens that never
-  appear in the plan, so `outputTokens` (and the tok/s column) counts those:
-  plans of roughly 500 visible words reported up to ~10,000 completion tokens,
-  implying 800+ tokens per second.
-- **The repair path was never exercised by live traffic.** All 60 candidates
-  passed all six checks, so the repair call and the keep-current-plan fallback
-  are covered by unit tests only.
+- **Speech recognition is the floor on accuracy.** Alignment is exact against
+  the script, but a misheard word shows up as a missed word; the tracker cannot
+  tell the two apart. Only final recognition results are used, so tracking
+  lags a phrase.
+- **The model chooses order and drops only.** It never writes words, so it
+  cannot invent facts — but it also cannot shorten or paraphrase a point to fit
+  the clock; it drops optional points instead, and never a must-say point.
+- **The repair path is covered by unit tests only.** Live traffic in the
+  benchmark never failed a check.
 - **Placeholder fixtures.** The five talks are written for the benchmark and
-  marked PLACEHOLDER in their titles; the numbers describe those scripts, not
-  your own.
-- **After the target time the budget is zero**, so no rewrite can pass and the
-  page shows `TIME UP`; the last good plan stays on screen.
-- **Common words are ignored across point boundaries** when aligning, so "the"
-  or "we" cannot fake a skip; inside a point they still count as progress.
-- **Plans can invent specifics.** The prompt now forbids new names, numbers,
-  quotes and events, but the six checks cannot test truth; when the budget is
-  much larger than your points, the model may still stretch them. Longer,
-  concrete bullet points produce better plans than one-liners.
+  marked PLACEHOLDER in their titles; the numbers describe those scripts.
 - **Desktop Chrome only.** Speech input uses `webkitSpeechRecognition`, English
-  only. Only final results are used, so alignment lags the speaker by a phrase.
+  only.
 - **Pace measurement is crude**: spoken words over elapsed time, updated every
   second and on every final word; a long pause looks like a slow speaker.
-- **Frozen lines are re-chosen on every accepted rewrite** (the first two
-  non-drop lines of that plan). There is no history or scrollback.
+- **Frozen lines are re-chosen on every accepted schedule** (the first two
+  planned points). There is no history or scrollback.
 - **No persistence.** Reloading the page loses the talk; there are no accounts,
   no recording, and no mobile support.
 
