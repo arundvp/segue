@@ -89,10 +89,12 @@ export function fuzzyMatch(heard: string, scriptWord: string): boolean {
     return true;
   }
   const limit = Math.max(a.length, b.length) <= 5 ? 1 : 2;
-  if (Math.abs(a.length - b.length) > limit) {
-    return false;
+  if (Math.abs(a.length - b.length) <= limit && editDistance(a, b) <= limit) {
+    return true;
   }
-  return editDistance(a, b) <= limit;
+  const shorter = a.length <= b.length ? a : b;
+  const longer = a.length <= b.length ? b : a;
+  return shorter.length >= 3 && longer.startsWith(shorter) && longer.length - shorter.length <= 6;
 }
 
 export function alignWord(

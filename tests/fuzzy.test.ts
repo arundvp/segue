@@ -33,6 +33,14 @@ describe('fuzzyMatch', () => {
     expect(fuzzyMatch('recoginzed', 'recognized')).toBe(true);
   });
 
+  it('matches truncated words Chrome commonly returns', () => {
+    expect(fuzzyMatch('lead', 'leaders')).toBe(true);
+    expect(fuzzyMatch('econ', 'economy')).toBe(true);
+    expect(fuzzyMatch('conf', 'conference')).toBe(true);
+    expect(fuzzyMatch('four', 'fourth')).toBe(true);
+    expect(fuzzyMatch('team', 'teams')).toBe(true);
+  });
+
   it('rejects more edits than the threshold allows', () => {
     expect(fuzzyMatch('dog', 'cat')).toBe(false);
     expect(fuzzyMatch('understandable', 'understanding')).toBe(false);
@@ -60,6 +68,14 @@ describe('misheard transcripts', () => {
     const s = one('recognized the pattern');
     const { state } = speak(initialAlignState(), ['recoginzed', 'the'], s);
     expect(state.position).toBe(2);
+  });
+
+  it('keeps tracking through Chrome truncated words', () => {
+    const s = one('leaders economy will wrap up summit in Miami today');
+    const heard = ['lead', 'econ', 'will', 'wrap', 'up', 'summ', 'in', 'Miami', 'today'];
+    const { state, last } = speak(initialAlignState(), heard, s);
+    expect(last.event).toBe('ON_SCRIPT');
+    expect(state.position).toBe(9);
   });
 
   it('keeps a misheard sentence on script', () => {

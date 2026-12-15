@@ -53,3 +53,9 @@ export function chipsFor(ledger: Ledger, order: string[]): Chip[] {
             : 'at risk',
     }));
 }
+
+export function repeatsPoint(bridge: string, nextText: string): boolean {
+  const clean = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const next = clean(nextText);
+  return next.split(' ').length >= 2 && clean(bridge).endsWith(next);
+}

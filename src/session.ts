@@ -20,7 +20,7 @@ import {
 } from './aligner.ts';
 import { requestBridge, schedule, shouldRewrite, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
-import { chipsFor, plannedForDisplay, FROZEN_COUNT, type SessionState } from './view.ts';
+import { chipsFor, plannedForDisplay, repeatsPoint, FROZEN_COUNT, type SessionState } from './view.ts';
 
 export interface SessionDeps {
   now?: () => number;
@@ -77,14 +77,9 @@ export class Session {
       missed,
       planned: plannedForDisplay(order, ledger),
       chips: chipsFor(ledger, order),
-      bridge: this.bridgeText,
-      partial: this.buffer.join(' '),
-      transcript: this.transcript,
-      model: this.model,
-      rewriteMs: this.rewriteMs,
-      rewriting: this.rewriting,
-      error: this.error,
-      keptReason: '',
+      bridge: this.bridgeText, partial: this.buffer.join(' '), transcript: this.transcript,
+      model: this.model, rewriteMs: this.rewriteMs, rewriting: this.rewriting,
+      error: this.error, keptReason: '',
     };
   }
 
@@ -176,7 +171,9 @@ export class Session {
       this.rewriting = false;
       this.model = outcome.model;
       this.rewriteMs = Math.round(this.nowMs() - started);
-      if (outcome.ok) this.bridgeText = outcome.text.trim();
+      const text = outcome.text.trim();
+      if (outcome.ok && !repeatsPoint(text, next.text)) this.bridgeText = text;
+      else if (outcome.ok) { this.bridgeText = ''; this.error = 'bridge rejected: repeats the next point'; }
       else this.error = 'bridge rejected: ' + (outcome.failure ?? 'check');
     } catch (error) {
       this.rewriting = false;
@@ -189,9 +186,7 @@ export class Session {
       return;
     }
     this.order = schedule.order;
-    this.frozen = this.order
-      .slice(0, FROZEN_COUNT)
-      .map((id) => this.ledger.points.find((point) => point.id === id)?.text ?? '');
+    this.frozen = this.order.slice(0, FROZEN_COUNT).map((id) => this.ledger.points.find((point) => point.id === id)?.text ?? '');
     this.ledger = setState(setFrozenLines(this.ledger, this.frozen), 'ON_SCRIPT');
     this.baseline = this.ledger;
   }

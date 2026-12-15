@@ -56,6 +56,7 @@ export function buildBridgePrompt(spoken: string[], nextText: string): string {
     ...spoken.map((line) => '- ' + line),
     'Next point to reach: ' + nextText,
     'Write one sentence, at most 22 words, that connects what was just said to that point.',
+    'Do not repeat or copy the next point word for word; end with a short lead-in to it.',
     'Use only words, names and numbers that appear in the point or the spoken lines.',
     'Reply with the sentence only.',
   ].join('\n');
