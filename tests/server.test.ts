@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
-import { createApp, type AppOptions } from '../server/index';
+import { createApp, plan, type AppOptions } from '../server/index';
 
 function sse(chunks: string[]): Response {
   const encoder = new TextEncoder();
@@ -120,6 +120,36 @@ describe('POST /plan', () => {
       expect(res.status).toBe(500);
       expect((await res.json()).error).toMatch(/FIREWORKS_API_KEY/);
     });
+  });
+
+  it('lets FIREWORKS_MODEL override auto', async () => {
+    vi.stubEnv('FIREWORKS_MODEL', 'glm-5p3-flash');
+    let sent: { model?: string } = {};
+    const fake: typeof fetch = async (_input, init) => {
+      sent = JSON.parse(String(init?.body));
+      return okStream();
+    };
+    await withServer({ apiKey: 'k', fetchImpl: fake, log: () => {} }, async (base) => {
+      await post(base, { prompt: 'p' });
+    });
+    expect(sent.model).toBe('glm-5p3-flash');
+  });
+
+  it('aborts the upstream call when the signal fires', async () => {
+    const fake = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted upstream')));
+      })) as unknown as typeof fetch;
+    const controller = new AbortController();
+    const pending = plan({
+      prompt: 'p',
+      apiKey: 'k',
+      fetchImpl: fake,
+      now: () => 0,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).rejects.toThrow(/aborted upstream/);
   });
 
   it('answers 502 with the upstream error text', async () => {

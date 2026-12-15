@@ -24,6 +24,7 @@ interface PlanArgs {
   apiKey: string;
   fetchImpl: typeof fetch;
   now: () => number;
+  signal?: AbortSignal;
 }
 
 interface StreamChunk {
@@ -35,13 +36,14 @@ interface StreamChunk {
 export async function plan(args: PlanArgs): Promise<PlanResult> {
   const started = args.now();
   const response = await args.fetchImpl(BASE_URL + '/chat/completions', {
+    signal: args.signal,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: 'Bearer ' + args.apiKey,
     },
     body: JSON.stringify({
-      model: MODEL,
+      model: process.env.FIREWORKS_MODEL || MODEL,
       stream: true,
       stream_options: { include_usage: true },
       messages: [{ role: 'user', content: args.prompt }],
@@ -133,12 +135,17 @@ export function createApp(options: AppOptions = {}) {
       return;
     }
 
+    const controller = new AbortController();
+    response.on('close', () => {
+      if (!response.writableEnded) controller.abort();
+    });
     try {
       const result = await plan({
         prompt,
         apiKey,
         fetchImpl: options.fetchImpl ?? fetch,
         now: options.now ?? (() => performance.now()),
+        signal: controller.signal,
       });
       const log = options.log ?? ((line: string) => console.log(line));
       log(
@@ -151,6 +158,9 @@ export function createApp(options: AppOptions = {}) {
       );
       response.json(result);
     } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
       const message = error instanceof Error ? error.message : String(error);
       response.status(502).json({ error: message });
     }
