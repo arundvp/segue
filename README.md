@@ -78,6 +78,9 @@ needs a key.
 - **Speech recognition sets the ceiling.** Chrome's recognizer is used by
   default; Whisper is available but adds a Fireworks call per window and a
   second or two of lag. A misheard word still shows up as a missed word.
+  Whisper needs an account whose plan includes `/audio/transcriptions`: the
+  Nexus plan key used for development answers 403 "This endpoint is not
+  included", so the setting is present but unusable there.
 - **The model writes only the bridge.** It cannot rewrite content, so a point
   that is too long for the clock is dropped, never shortened.
 - **A bridge can be rejected.** Numbers and names not present in the script or
