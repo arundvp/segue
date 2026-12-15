@@ -1,8 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { AddressInfo } from 'node:net';
-import { createApp } from '../server/index.ts';
 import {
   advanceClock,
   createLedger,
@@ -13,7 +11,7 @@ import {
   type PointInput,
 } from '../src/ledger.ts';
 import { alignWord, buildScript, initialAlignState } from '../src/aligner.ts';
-import { plan, shouldRewrite, type PlannerInput, type PlanOutcome } from '../src/planner.ts';
+import { schedule, shouldRewrite } from '../src/planner.ts';
 import {
   checkBudget,
   checkDrop,
@@ -49,8 +47,6 @@ export interface Row {
 }
 
 export interface ScenarioDeps {
-  planUrl: string;
-  planFn?: (input: PlannerInput) => Promise<PlanOutcome>;
   now?: () => number;
 }
 
@@ -77,7 +73,6 @@ export async function runScenario(
   script.forEach((word, index) => lastIndex.set(word.pointId, index));
 
   const now = deps.now ?? (() => performance.now());
-  const runPlan = deps.planFn ?? ((input: PlannerInput) => plan(input));
   let ledger: Ledger = start;
   let align = initialAlignState();
   let spoken = 0;
@@ -101,24 +96,21 @@ export async function runScenario(
     }
 
     const began = now();
-    const planned = await runPlan({ ledger, planUrl: deps.planUrl });
+    const planned = schedule(ledger);
     const elapsedMs = now() - began;
-    const tokens = planned.replies.reduce((sum, reply) => sum + reply.outputTokens, 0);
-    const seconds = planned.replies.reduce((sum, reply) => sum + reply.totalMs, 0) / 1000;
-    const schedule = planned.schedule;
 
     return {
       scenario: fixture.id,
       variant: variantName,
-      budget: flag(checkBudget(schedule, ledger)),
-      must_say: flag(checkMustSay(schedule, ledger)),
-      already_said: flag(checkSaidIds(schedule, ledger)),
-      duplicate: flag(checkDuplicates(schedule, ledger)),
-      drop: flag(checkDrop(schedule, ledger)),
+      budget: flag(checkBudget(planned, ledger)),
+      must_say: flag(checkMustSay(planned, ledger)),
+      already_said: flag(checkSaidIds(planned, ledger)),
+      duplicate: flag(checkDuplicates(planned, ledger)),
+      drop: flag(checkDrop(planned, ledger)),
       ms_to_rewrite: Math.round(elapsedMs),
-      tokens_per_second: seconds > 0 ? Math.round((tokens / seconds) * 10) / 10 : 0,
-      model: planned.replies.at(-1)?.model ?? '',
-      kept: planned.kept,
+      tokens_per_second: 0,
+      model: 'code',
+      kept: false,
     };
   }
 
@@ -141,26 +133,13 @@ async function main(): Promise<void> {
     (name) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as Fixture,
   );
 
-  const server = createApp().listen(0);
-  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
-  const { port } = server.address() as AddressInfo;
   const rows: Row[] = [];
-
-  try {
-    for (const fixture of fixtures) {
-      for (const variant of ['tangent', 'skip', 'slow', 'reorder']) {
-        const row = await runScenario(fixture, variant, {
-          planUrl: 'http://127.0.0.1:' + port + '/plan',
-        });
-        rows.push(row);
-        console.log(
-          row.scenario + '/' + row.variant + ': ' + row.ms_to_rewrite + ' ms, ' +
-            row.model + (row.kept ? ' (kept current plan)' : ''),
-        );
-      }
+  for (const fixture of fixtures) {
+    for (const variant of ['tangent', 'skip', 'slow', 'reorder']) {
+      const row = await runScenario(fixture, variant, {});
+      rows.push(row);
+      console.log(row.scenario + '/' + row.variant + ': ' + row.ms_to_rewrite + ' ms');
     }
-  } finally {
-    server.close();
   }
 
   writeFileSync(fileURLToPath(new URL('../results.csv', import.meta.url)), toCsv(rows));

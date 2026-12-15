@@ -4,10 +4,10 @@ import {
   markSaid,
   markSpoken,
   pendingPoints,
-  wordBudget,
   setFrozenLines,
   setPace,
   setState,
+  wordBudget,
   type Ledger,
   type PointInput,
 } from './ledger.ts';
@@ -18,12 +18,11 @@ import {
   type AlignState,
   type ScriptWord,
 } from './aligner.ts';
-import { plan, shouldRewrite, type PlannerInput, type PlanOutcome } from './planner.ts';
+import { schedule, shouldRewrite } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { chipsFor, plannedForDisplay, FROZEN_COUNT, type SessionState } from './view.ts';
 
 export interface SessionDeps {
-  planFn?: (input: PlannerInput) => Promise<PlanOutcome>;
   now?: () => number;
   offScriptDelayMs?: number;
   cooldownMs?: number;
@@ -46,17 +45,10 @@ export class Session {
   private buffer: string[] = [];
   private order: string[] = [];
   private frozen: string[] = [];
-  private model = '';
-  private rewriteMs = 0;
-  private rewriting = false;
-  private error = '';
-  private keptReason = '';
   private missed: string[] = [];
   private spokenWords = 0;
-  private generation = 0;
   private offSince: number | null = null;
   private lastRewriteAt = Number.NEGATIVE_INFINITY;
-  private controller: AbortController | null = null;
 
   constructor(
     points: PointInput[],
@@ -69,11 +61,18 @@ export class Session {
   }
 
   get state(): SessionState {
-    const { ledger, frozen, model, rewriteMs, rewriting, error, keptReason, missed } = this;
+    const { ledger, frozen, missed } = this;
     return {
-      ledger, frozen, model, rewriteMs, rewriting, error, keptReason, missed,
-      planned: plannedForDisplay(this.order, this.ledger),
-      chips: chipsFor(this.ledger, this.order),
+      ledger,
+      frozen,
+      missed,
+      planned: plannedForDisplay(this.order, ledger),
+      chips: chipsFor(ledger, this.order),
+      model: '',
+      rewriteMs: 0,
+      rewriting: false,
+      error: '',
+      keptReason: '',
     };
   }
 
@@ -106,16 +105,14 @@ export class Session {
     this.maybeRewrite();
   }
 
+  stop(): void {}
+
   private markCompleted(): void {
     for (const point of pendingPoints(this.ledger)) {
       const indices = this.script.flatMap((w, i) => (w.pointId === point.id ? [i] : []));
       const hits = indices.filter((i) => this.align.matched.includes(i)).length;
       if (indices.length > 0 && hits / indices.length >= 0.7) this.ledger = markSaid(this.ledger, point.id);
     }
-  }
-
-  stop(): void {
-    this.controller?.abort();
   }
 
   private measure(): void {
@@ -133,9 +130,7 @@ export class Session {
   }
 
   private maybeRewrite(): void {
-    if (wordBudget(this.ledger) <= 0) {
-      return;
-    }
+    if (wordBudget(this.ledger) <= 0) return;
     const now = this.nowMs();
     const delay = this.deps.offScriptDelayMs ?? OFF_SCRIPT_DELAY_MS;
     const cooldown = this.deps.cooldownMs ?? COOLDOWN_MS;
@@ -143,47 +138,14 @@ export class Session {
     const drift =
       this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
     if ((!sustained && !drift) || now - this.lastRewriteAt < cooldown) return;
-    // One rewrite per episode, with the drift baseline moved to now.
     this.offSince = null;
     this.lastRewriteAt = now;
     this.baseline = this.ledger;
-    void this.rewrite();
-  }
-
-  private nowMs(): number {
-    return (this.deps.now ?? (() => performance.now()))();
-  }
-
-  private async rewrite(): Promise<void> {
-    this.controller?.abort();
-    const controller = new AbortController();
-    this.controller = controller;
-    const generation = (this.generation += 1);
-    this.rewriting = true;
-    this.error = '';
-    const started = this.nowMs();
-
-    try {
-      const outcome = await (this.deps.planFn ?? plan)({ ledger: this.ledger, planUrl: '/plan', signal: controller.signal });
-      if (generation !== this.generation) return;
-      this.keptReason = '';
-      if (outcome.kept) {
-        this.keptReason = outcome.failure ?? 'kept current plan';
-      } else {
-        this.apply(outcome.schedule);
-      }
-      this.model = outcome.replies.at(-1)?.model ?? '';
-      this.rewriteMs = Math.round(this.nowMs() - started);
-    } catch (error) {
-      if (generation === this.generation && !controller.signal.aborted) this.error = error instanceof Error ? error.message : String(error);
-    } finally {
-      if (generation === this.generation) this.rewriting = false;
-    }
+    this.apply(schedule(this.ledger));
   }
 
   private apply(schedule: Schedule): void {
     if (schedule.order.length === 0 && pendingPoints(this.ledger).length > 0) {
-      this.keptReason = 'nothing scheduled';
       return;
     }
     this.order = schedule.order;
@@ -192,5 +154,9 @@ export class Session {
       .map((id) => this.ledger.points.find((point) => point.id === id)?.text ?? '');
     this.ledger = setState(setFrozenLines(this.ledger, this.frozen), 'ON_SCRIPT');
     this.baseline = this.ledger;
+  }
+
+  private nowMs(): number {
+    return (this.deps.now ?? (() => performance.now()))();
   }
 }
