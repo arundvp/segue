@@ -19,11 +19,13 @@
     "types": [
       "vite/client",
       "node"
-    ]
+    ],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src",
     "server",
+    "scripts",
     "tests",
     "vite.config.ts"
   ]

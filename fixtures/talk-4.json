@@ -1,0 +1,147 @@
+{
+  "id": "talk-4",
+  "placeholder": true,
+  "title": "PLACEHOLDER 4 - pricing talk (replace with your own)",
+  "targetSec": 120,
+  "points": [
+    {
+      "id": "p1",
+      "text": "Our pricing page had grown by accident for four years without a real review.",
+      "must": false
+    },
+    {
+      "id": "p2",
+      "text": "There were nine plans, and the difference between most of them was a mystery.",
+      "must": false
+    },
+    {
+      "id": "p3",
+      "text": "Sales built custom quotes because the published plans rarely fit the deal.",
+      "must": false
+    },
+    {
+      "id": "p4",
+      "text": "Customers could not tell which plan they needed, so they called us.",
+      "must": false
+    },
+    {
+      "id": "p5",
+      "text": "We cut nine plans to three and made the limits visible on the page itself.",
+      "must": true
+    },
+    {
+      "id": "p6",
+      "text": "The middle plan now carries most of the value and most of the customers.",
+      "must": false
+    },
+    {
+      "id": "p7",
+      "text": "We kept a migration path for every existing contract, with no surprise increases.",
+      "must": false
+    },
+    {
+      "id": "p8",
+      "text": "The first month showed fewer sales calls and more self-serve signups.",
+      "must": false
+    },
+    {
+      "id": "p9",
+      "text": "Average revenue per account rose eight percent without a single price increase.",
+      "must": false
+    },
+    {
+      "id": "p10",
+      "text": "The support team finally has one price list instead of forty spreadsheets.",
+      "must": false
+    },
+    {
+      "id": "p11",
+      "text": "Two large customers asked for the old enterprise terms and we said yes.",
+      "must": false
+    },
+    {
+      "id": "p12",
+      "text": "That flexibility is expensive, and we should decide how long it lasts.",
+      "must": false
+    },
+    {
+      "id": "p13",
+      "text": "The finance team wants a quarterly review of discounting by region.",
+      "must": false
+    },
+    {
+      "id": "p14",
+      "text": "My ask is a small team to own pricing as a product, not a spreadsheet.",
+      "must": true
+    },
+    {
+      "id": "p15",
+      "text": "That team would run two experiments per quarter and publish what they learn.",
+      "must": false
+    },
+    {
+      "id": "p16",
+      "text": "Without an owner, the nine plans will quietly come back within a year.",
+      "must": false
+    },
+    {
+      "id": "p17",
+      "text": "We already have the data to make the first two decisions this month.",
+      "must": false
+    },
+    {
+      "id": "p18",
+      "text": "I would like to start the hiring conversation this week.",
+      "must": false
+    },
+    {
+      "id": "p19",
+      "text": "The new page explains limits in the same order for every plan.",
+      "must": false
+    },
+    {
+      "id": "p20",
+      "text": "We removed the word custom from the page until it means something.",
+      "must": false
+    },
+    {
+      "id": "p21",
+      "text": "Sales still discounts, but now the discount has a visible reason code.",
+      "must": false
+    },
+    {
+      "id": "p22",
+      "text": "Every quarter we will test one price point and one packaging change.",
+      "must": false
+    },
+    {
+      "id": "p23",
+      "text": "The team would report to finance and work with product weekly.",
+      "must": false
+    },
+    {
+      "id": "p24",
+      "text": "Pricing changes will ship on the first Tuesday of the quarter, not mid-month.",
+      "must": false
+    }
+  ],
+  "voiceSample": [
+    "Pricing is the only product page every customer reads twice.",
+    "Nine plans were nine ways to avoid a decision."
+  ],
+  "variants": {
+    "tangent": {
+      "transcript": "Our pricing page had grown by accident for four years without a real review. There were nine plans, and the difference between most of them was a mystery. Sales built custom quotes because the published plans rarely fit the deal. Customers could not tell which plan they needed, so they called us. We once tried a completely different tool for this and it went badly. That story deserves its own talk on another day. We cut nine plans to three and made the limits visible on the page itself. The middle plan now carries most of the value and most of the customers. We kept a migration path for every existing contract, with no surprise increases. The first month showed fewer sales calls and more self-serve signups. Average revenue per account rose eight percent without a single price increase. The support team finally has one price list instead of forty spreadsheets. Two large customers asked for the old enterprise terms and we said yes. That flexibility is expensive, and we should decide how long it lasts. The finance team wants a quarterly review of discounting by region. My ask is a small team to own pricing as a product, not a spreadsheet. That team would run two experiments per quarter and publish what they learn. Without an owner, the nine plans will quietly come back within a year. We already have the data to make the first two decisions this month. I would like to start the hiring conversation this week. The new page explains limits in the same order for every plan. We removed the word custom from the page until it means something. Sales still discounts, but now the discount has a visible reason code. Every quarter we will test one price point and one packaging change. The team would report to finance and work with product weekly. Pricing changes will ship on the first Tuesday of the quarter, not mid-month."
+    },
+    "skip": {
+      "transcript": "Our pricing page had grown by accident for four years without a real review. There were nine plans, and the difference between most of them was a mystery. Sales built custom quotes because the published plans rarely fit the deal. Customers could not tell which plan they needed, so they called us. The middle plan now carries most of the value and most of the customers. We kept a migration path for every existing contract, with no surprise increases. The first month showed fewer sales calls and more self-serve signups. Average revenue per account rose eight percent without a single price increase. The support team finally has one price list instead of forty spreadsheets. Two large customers asked for the old enterprise terms and we said yes. That flexibility is expensive, and we should decide how long it lasts. The finance team wants a quarterly review of discounting by region. My ask is a small team to own pricing as a product, not a spreadsheet. That team would run two experiments per quarter and publish what they learn. Without an owner, the nine plans will quietly come back within a year. We already have the data to make the first two decisions this month. I would like to start the hiring conversation this week. The new page explains limits in the same order for every plan. We removed the word custom from the page until it means something. Sales still discounts, but now the discount has a visible reason code. Every quarter we will test one price point and one packaging change. The team would report to finance and work with product weekly. Pricing changes will ship on the first Tuesday of the quarter, not mid-month."
+    },
+    "slow": {
+      "transcript": "Our pricing page had grown by accident for four years without a real review. There were nine plans, and the difference between most of them was a mystery. Sales built custom quotes because the published plans rarely fit the deal. Customers could not tell which plan they needed, so they called us. We cut nine plans to three and made the limits visible on the page itself. The middle plan now carries most of the value and most of the customers. We kept a migration path for every existing contract, with no surprise increases. The first month showed fewer sales calls and more self-serve signups. Average revenue per account rose eight percent without a single price increase. The support team finally has one price list instead of forty spreadsheets. Two large customers asked for the old enterprise terms and we said yes. That flexibility is expensive, and we should decide how long it lasts. The finance team wants a quarterly review of discounting by region. My ask is a small team to own pricing as a product, not a spreadsheet. That team would run two experiments per quarter and publish what they learn. Without an owner, the nine plans will quietly come back within a year. We already have the data to make the first two decisions this month. I would like to start the hiring conversation this week. The new page explains limits in the same order for every plan. We removed the word custom from the page until it means something. Sales still discounts, but now the discount has a visible reason code. Every quarter we will test one price point and one packaging change. The team would report to finance and work with product weekly. Pricing changes will ship on the first Tuesday of the quarter, not mid-month.",
+      "wpmFactor": 0.7
+    },
+    "reorder": {
+      "transcript": "Our pricing page had grown by accident for four years without a real review. Customers could not tell which plan they needed, so they called us. There were nine plans, and the difference between most of them was a mystery. Sales built custom quotes because the published plans rarely fit the deal. We cut nine plans to three and made the limits visible on the page itself. The middle plan now carries most of the value and most of the customers. We kept a migration path for every existing contract, with no surprise increases. The first month showed fewer sales calls and more self-serve signups. Average revenue per account rose eight percent without a single price increase. The support team finally has one price list instead of forty spreadsheets. Two large customers asked for the old enterprise terms and we said yes. That flexibility is expensive, and we should decide how long it lasts. The finance team wants a quarterly review of discounting by region. My ask is a small team to own pricing as a product, not a spreadsheet. That team would run two experiments per quarter and publish what they learn. Without an owner, the nine plans will quietly come back within a year. We already have the data to make the first two decisions this month. I would like to start the hiring conversation this week. The new page explains limits in the same order for every plan. We removed the word custom from the page until it means something. Sales still discounts, but now the discount has a visible reason code. Every quarter we will test one price point and one packaging change. The team would report to finance and work with product weekly. Pricing changes will ship on the first Tuesday of the quarter, not mid-month."
+    }
+  }
+}

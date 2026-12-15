@@ -1,0 +1,147 @@
+{
+  "id": "talk-3",
+  "placeholder": true,
+  "title": "PLACEHOLDER 3 - incident response talk (replace with your own)",
+  "targetSec": 120,
+  "points": [
+    {
+      "id": "p1",
+      "text": "In March a routine deploy took the checkout page down for forty minutes.",
+      "must": false
+    },
+    {
+      "id": "p2",
+      "text": "The alert fired, but it went to a channel nobody had opened in months.",
+      "must": false
+    },
+    {
+      "id": "p3",
+      "text": "The first engineer to notice was on a train and had no laptop with them.",
+      "must": false
+    },
+    {
+      "id": "p4",
+      "text": "We lost twelve minutes before anyone with access even knew there was a problem.",
+      "must": false
+    },
+    {
+      "id": "p5",
+      "text": "We now page the on-call engineer directly, with a phone call and a backup.",
+      "must": true
+    },
+    {
+      "id": "p6",
+      "text": "The runbook lives in the repository and is tested every month by a new person.",
+      "must": false
+    },
+    {
+      "id": "p7",
+      "text": "We added a status page so support can answer customers without guessing.",
+      "must": false
+    },
+    {
+      "id": "p8",
+      "text": "Every incident gets a short written review within two days, not two weeks.",
+      "must": false
+    },
+    {
+      "id": "p9",
+      "text": "The reviews name the missing guardrail rather than the person who typed the command.",
+      "must": false
+    },
+    {
+      "id": "p10",
+      "text": "Deploys now pause automatically when the error rate crosses a threshold.",
+      "must": false
+    },
+    {
+      "id": "p11",
+      "text": "We rolled back in four minutes the next time, and customers barely noticed.",
+      "must": false
+    },
+    {
+      "id": "p12",
+      "text": "The team still argues about how much automation is too much automation.",
+      "must": false
+    },
+    {
+      "id": "p13",
+      "text": "Nobody wants a system that hides problems behind a green dashboard.",
+      "must": false
+    },
+    {
+      "id": "p14",
+      "text": "What I need is approval to spend two days a month on failure drills.",
+      "must": true
+    },
+    {
+      "id": "p15",
+      "text": "Those drills are the only way we find the gaps before customers do.",
+      "must": false
+    },
+    {
+      "id": "p16",
+      "text": "The last drill found a backup that had not restored successfully since June.",
+      "must": false
+    },
+    {
+      "id": "p17",
+      "text": "That single finding paid for the whole program several times over.",
+      "must": false
+    },
+    {
+      "id": "p18",
+      "text": "I can bring the drill schedule to the next leadership meeting.",
+      "must": false
+    },
+    {
+      "id": "p19",
+      "text": "The pager rotation now has a named backup for every single shift.",
+      "must": false
+    },
+    {
+      "id": "p20",
+      "text": "We publish a monthly note with incidents, causes, and what changed.",
+      "must": false
+    },
+    {
+      "id": "p21",
+      "text": "The on-call engineer can roll back without asking for permission.",
+      "must": false
+    },
+    {
+      "id": "p22",
+      "text": "That authority is the whole point of having an on-call engineer.",
+      "must": false
+    },
+    {
+      "id": "p23",
+      "text": "The drills will alternate between payment and login systems.",
+      "must": false
+    },
+    {
+      "id": "p24",
+      "text": "The schedule and the notes from each drill will live in the same place.",
+      "must": false
+    }
+  ],
+  "voiceSample": [
+    "We were lucky the outage happened at lunch, not at midnight.",
+    "Every incident review is a gift if you write it honestly."
+  ],
+  "variants": {
+    "tangent": {
+      "transcript": "In March a routine deploy took the checkout page down for forty minutes. The alert fired, but it went to a channel nobody had opened in months. The first engineer to notice was on a train and had no laptop with them. We lost twelve minutes before anyone with access even knew there was a problem. We once tried a completely different tool for this and it went badly. That story deserves its own talk on another day. We now page the on-call engineer directly, with a phone call and a backup. The runbook lives in the repository and is tested every month by a new person. We added a status page so support can answer customers without guessing. Every incident gets a short written review within two days, not two weeks. The reviews name the missing guardrail rather than the person who typed the command. Deploys now pause automatically when the error rate crosses a threshold. We rolled back in four minutes the next time, and customers barely noticed. The team still argues about how much automation is too much automation. Nobody wants a system that hides problems behind a green dashboard. What I need is approval to spend two days a month on failure drills. Those drills are the only way we find the gaps before customers do. The last drill found a backup that had not restored successfully since June. That single finding paid for the whole program several times over. I can bring the drill schedule to the next leadership meeting. The pager rotation now has a named backup for every single shift. We publish a monthly note with incidents, causes, and what changed. The on-call engineer can roll back without asking for permission. That authority is the whole point of having an on-call engineer. The drills will alternate between payment and login systems. The schedule and the notes from each drill will live in the same place."
+    },
+    "skip": {
+      "transcript": "In March a routine deploy took the checkout page down for forty minutes. The alert fired, but it went to a channel nobody had opened in months. The first engineer to notice was on a train and had no laptop with them. We lost twelve minutes before anyone with access even knew there was a problem. The runbook lives in the repository and is tested every month by a new person. We added a status page so support can answer customers without guessing. Every incident gets a short written review within two days, not two weeks. The reviews name the missing guardrail rather than the person who typed the command. Deploys now pause automatically when the error rate crosses a threshold. We rolled back in four minutes the next time, and customers barely noticed. The team still argues about how much automation is too much automation. Nobody wants a system that hides problems behind a green dashboard. What I need is approval to spend two days a month on failure drills. Those drills are the only way we find the gaps before customers do. The last drill found a backup that had not restored successfully since June. That single finding paid for the whole program several times over. I can bring the drill schedule to the next leadership meeting. The pager rotation now has a named backup for every single shift. We publish a monthly note with incidents, causes, and what changed. The on-call engineer can roll back without asking for permission. That authority is the whole point of having an on-call engineer. The drills will alternate between payment and login systems. The schedule and the notes from each drill will live in the same place."
+    },
+    "slow": {
+      "transcript": "In March a routine deploy took the checkout page down for forty minutes. The alert fired, but it went to a channel nobody had opened in months. The first engineer to notice was on a train and had no laptop with them. We lost twelve minutes before anyone with access even knew there was a problem. We now page the on-call engineer directly, with a phone call and a backup. The runbook lives in the repository and is tested every month by a new person. We added a status page so support can answer customers without guessing. Every incident gets a short written review within two days, not two weeks. The reviews name the missing guardrail rather than the person who typed the command. Deploys now pause automatically when the error rate crosses a threshold. We rolled back in four minutes the next time, and customers barely noticed. The team still argues about how much automation is too much automation. Nobody wants a system that hides problems behind a green dashboard. What I need is approval to spend two days a month on failure drills. Those drills are the only way we find the gaps before customers do. The last drill found a backup that had not restored successfully since June. That single finding paid for the whole program several times over. I can bring the drill schedule to the next leadership meeting. The pager rotation now has a named backup for every single shift. We publish a monthly note with incidents, causes, and what changed. The on-call engineer can roll back without asking for permission. That authority is the whole point of having an on-call engineer. The drills will alternate between payment and login systems. The schedule and the notes from each drill will live in the same place.",
+      "wpmFactor": 0.7
+    },
+    "reorder": {
+      "transcript": "In March a routine deploy took the checkout page down for forty minutes. We lost twelve minutes before anyone with access even knew there was a problem. The alert fired, but it went to a channel nobody had opened in months. The first engineer to notice was on a train and had no laptop with them. We now page the on-call engineer directly, with a phone call and a backup. The runbook lives in the repository and is tested every month by a new person. We added a status page so support can answer customers without guessing. Every incident gets a short written review within two days, not two weeks. The reviews name the missing guardrail rather than the person who typed the command. Deploys now pause automatically when the error rate crosses a threshold. We rolled back in four minutes the next time, and customers barely noticed. The team still argues about how much automation is too much automation. Nobody wants a system that hides problems behind a green dashboard. What I need is approval to spend two days a month on failure drills. Those drills are the only way we find the gaps before customers do. The last drill found a backup that had not restored successfully since June. That single finding paid for the whole program several times over. I can bring the drill schedule to the next leadership meeting. The pager rotation now has a named backup for every single shift. We publish a monthly note with incidents, causes, and what changed. The on-call engineer can roll back without asking for permission. That authority is the whole point of having an on-call engineer. The drills will alternate between payment and login systems. The schedule and the notes from each drill will live in the same place."
+    }
+  }
+}

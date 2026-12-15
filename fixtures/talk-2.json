@@ -1,0 +1,147 @@
+{
+  "id": "talk-2",
+  "placeholder": true,
+  "title": "PLACEHOLDER 2 - hiring talk (replace with your own)",
+  "targetSec": 122,
+  "points": [
+    {
+      "id": "p1",
+      "text": "Our hiring pipeline used to take eleven weeks from first call to signed offer.",
+      "must": false
+    },
+    {
+      "id": "p2",
+      "text": "Candidates dropped out at week six because they had already accepted somewhere else.",
+      "must": false
+    },
+    {
+      "id": "p3",
+      "text": "We measured every stage and found two interviews that nobody could justify keeping.",
+      "must": false
+    },
+    {
+      "id": "p4",
+      "text": "The panel also repeated the same questions three times with different people.",
+      "must": false
+    },
+    {
+      "id": "p5",
+      "text": "We cut the loop to four conversations and the calendar time to three weeks.",
+      "must": true
+    },
+    {
+      "id": "p6",
+      "text": "The first change was to tell candidates what to expect before the first call.",
+      "must": false
+    },
+    {
+      "id": "p7",
+      "text": "The second was to give every interviewer the same short guide and scorecard.",
+      "must": false
+    },
+    {
+      "id": "p8",
+      "text": "Recruiters now send a decision within two days of the final conversation.",
+      "must": false
+    },
+    {
+      "id": "p9",
+      "text": "Offer acceptance went from sixty percent to eighty-five percent in one quarter.",
+      "must": false
+    },
+    {
+      "id": "p10",
+      "text": "Hiring managers said the quality of the conversations actually went up.",
+      "must": false
+    },
+    {
+      "id": "p11",
+      "text": "We spend the saved time on reference calls instead of extra panel rounds.",
+      "must": false
+    },
+    {
+      "id": "p12",
+      "text": "The process is written down now, so a new manager cannot quietly reinvent it.",
+      "must": false
+    },
+    {
+      "id": "p13",
+      "text": "We still struggle with senior roles, where the market is smaller and slower.",
+      "must": false
+    },
+    {
+      "id": "p14",
+      "text": "The ask today is budget for one recruiting coordinator for the next two quarters.",
+      "must": true
+    },
+    {
+      "id": "p15",
+      "text": "That person would own the calendar and the candidate experience end to end.",
+      "must": false
+    },
+    {
+      "id": "p16",
+      "text": "Without that role, the three-week loop will slip back to six by spring.",
+      "must": false
+    },
+    {
+      "id": "p17",
+      "text": "We have the numbers to show this is a people problem, not a process problem.",
+      "must": false
+    },
+    {
+      "id": "p18",
+      "text": "I would like a decision before the next hiring review on Friday.",
+      "must": false
+    },
+    {
+      "id": "p19",
+      "text": "Every interviewer gets feedback training before they join a panel.",
+      "must": false
+    },
+    {
+      "id": "p20",
+      "text": "We track time to offer as a product metric, with a weekly chart.",
+      "must": false
+    },
+    {
+      "id": "p21",
+      "text": "The guide is public inside the company, so anyone can propose a change.",
+      "must": false
+    },
+    {
+      "id": "p22",
+      "text": "We are testing a shorter take-home for engineering roles this month.",
+      "must": false
+    },
+    {
+      "id": "p23",
+      "text": "The coordinator would also own the internship pipeline next summer.",
+      "must": false
+    },
+    {
+      "id": "p24",
+      "text": "We will review the coordinator role again after the first two quarters.",
+      "must": false
+    }
+  ],
+  "voiceSample": [
+    "Hiring is a product, and we kept shipping a broken one.",
+    "Candidates remember the process long after the offer."
+  ],
+  "variants": {
+    "tangent": {
+      "transcript": "Our hiring pipeline used to take eleven weeks from first call to signed offer. Candidates dropped out at week six because they had already accepted somewhere else. We measured every stage and found two interviews that nobody could justify keeping. The panel also repeated the same questions three times with different people. We once tried a completely different tool for this and it went badly. That story deserves its own talk on another day. We cut the loop to four conversations and the calendar time to three weeks. The first change was to tell candidates what to expect before the first call. The second was to give every interviewer the same short guide and scorecard. Recruiters now send a decision within two days of the final conversation. Offer acceptance went from sixty percent to eighty-five percent in one quarter. Hiring managers said the quality of the conversations actually went up. We spend the saved time on reference calls instead of extra panel rounds. The process is written down now, so a new manager cannot quietly reinvent it. We still struggle with senior roles, where the market is smaller and slower. The ask today is budget for one recruiting coordinator for the next two quarters. That person would own the calendar and the candidate experience end to end. Without that role, the three-week loop will slip back to six by spring. We have the numbers to show this is a people problem, not a process problem. I would like a decision before the next hiring review on Friday. Every interviewer gets feedback training before they join a panel. We track time to offer as a product metric, with a weekly chart. The guide is public inside the company, so anyone can propose a change. We are testing a shorter take-home for engineering roles this month. The coordinator would also own the internship pipeline next summer. We will review the coordinator role again after the first two quarters."
+    },
+    "skip": {
+      "transcript": "Our hiring pipeline used to take eleven weeks from first call to signed offer. Candidates dropped out at week six because they had already accepted somewhere else. We measured every stage and found two interviews that nobody could justify keeping. The panel also repeated the same questions three times with different people. The first change was to tell candidates what to expect before the first call. The second was to give every interviewer the same short guide and scorecard. Recruiters now send a decision within two days of the final conversation. Offer acceptance went from sixty percent to eighty-five percent in one quarter. Hiring managers said the quality of the conversations actually went up. We spend the saved time on reference calls instead of extra panel rounds. The process is written down now, so a new manager cannot quietly reinvent it. We still struggle with senior roles, where the market is smaller and slower. The ask today is budget for one recruiting coordinator for the next two quarters. That person would own the calendar and the candidate experience end to end. Without that role, the three-week loop will slip back to six by spring. We have the numbers to show this is a people problem, not a process problem. I would like a decision before the next hiring review on Friday. Every interviewer gets feedback training before they join a panel. We track time to offer as a product metric, with a weekly chart. The guide is public inside the company, so anyone can propose a change. We are testing a shorter take-home for engineering roles this month. The coordinator would also own the internship pipeline next summer. We will review the coordinator role again after the first two quarters."
+    },
+    "slow": {
+      "transcript": "Our hiring pipeline used to take eleven weeks from first call to signed offer. Candidates dropped out at week six because they had already accepted somewhere else. We measured every stage and found two interviews that nobody could justify keeping. The panel also repeated the same questions three times with different people. We cut the loop to four conversations and the calendar time to three weeks. The first change was to tell candidates what to expect before the first call. The second was to give every interviewer the same short guide and scorecard. Recruiters now send a decision within two days of the final conversation. Offer acceptance went from sixty percent to eighty-five percent in one quarter. Hiring managers said the quality of the conversations actually went up. We spend the saved time on reference calls instead of extra panel rounds. The process is written down now, so a new manager cannot quietly reinvent it. We still struggle with senior roles, where the market is smaller and slower. The ask today is budget for one recruiting coordinator for the next two quarters. That person would own the calendar and the candidate experience end to end. Without that role, the three-week loop will slip back to six by spring. We have the numbers to show this is a people problem, not a process problem. I would like a decision before the next hiring review on Friday. Every interviewer gets feedback training before they join a panel. We track time to offer as a product metric, with a weekly chart. The guide is public inside the company, so anyone can propose a change. We are testing a shorter take-home for engineering roles this month. The coordinator would also own the internship pipeline next summer. We will review the coordinator role again after the first two quarters.",
+      "wpmFactor": 0.7
+    },
+    "reorder": {
+      "transcript": "Our hiring pipeline used to take eleven weeks from first call to signed offer. The panel also repeated the same questions three times with different people. Candidates dropped out at week six because they had already accepted somewhere else. We measured every stage and found two interviews that nobody could justify keeping. We cut the loop to four conversations and the calendar time to three weeks. The first change was to tell candidates what to expect before the first call. The second was to give every interviewer the same short guide and scorecard. Recruiters now send a decision within two days of the final conversation. Offer acceptance went from sixty percent to eighty-five percent in one quarter. Hiring managers said the quality of the conversations actually went up. We spend the saved time on reference calls instead of extra panel rounds. The process is written down now, so a new manager cannot quietly reinvent it. We still struggle with senior roles, where the market is smaller and slower. The ask today is budget for one recruiting coordinator for the next two quarters. That person would own the calendar and the candidate experience end to end. Without that role, the three-week loop will slip back to six by spring. We have the numbers to show this is a people problem, not a process problem. I would like a decision before the next hiring review on Friday. Every interviewer gets feedback training before they join a panel. We track time to offer as a product metric, with a weekly chart. The guide is public inside the company, so anyone can propose a change. We are testing a shorter take-home for engineering roles this month. The coordinator would also own the internship pipeline next summer. We will review the coordinator role again after the first two quarters."
+    }
+  }
+}

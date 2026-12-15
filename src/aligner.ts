@@ -1,4 +1,4 @@
-import type { Point } from './ledger';
+import type { Point } from './ledger.ts';
 
 export const WINDOW = 40;
 export const UNMATCHED_LIMIT = 6;

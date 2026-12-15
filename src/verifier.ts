@@ -1,4 +1,4 @@
-import { pendingPoints, wordBudget, type Ledger } from './ledger';
+import { pendingPoints, wordBudget, type Ledger } from './ledger.ts';
 
 export type PlanLine =
   | { kind: 'bridge'; text: string }

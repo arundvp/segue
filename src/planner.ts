@@ -1,5 +1,5 @@
-import { pendingPoints, wordBudget, type Ledger } from './ledger';
-import { verifyPlan, type PlanLine } from './verifier';
+import { pendingPoints, wordBudget, type Ledger } from './ledger.ts';
+import { verifyPlan, type PlanLine } from './verifier.ts';
 
 export interface PlanReply {
   text: string;

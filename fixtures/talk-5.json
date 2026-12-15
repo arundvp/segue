@@ -1,0 +1,147 @@
+{
+  "id": "talk-5",
+  "placeholder": true,
+  "title": "PLACEHOLDER 5 - community talk (replace with your own)",
+  "targetSec": 118,
+  "points": [
+    {
+      "id": "p1",
+      "text": "The community program started as a monthly meetup in one borrowed room.",
+      "must": false
+    },
+    {
+      "id": "p2",
+      "text": "Two years later it runs in six cities with almost no central budget.",
+      "must": false
+    },
+    {
+      "id": "p3",
+      "text": "The organizers are volunteers who give up one evening a month.",
+      "must": false
+    },
+    {
+      "id": "p4",
+      "text": "We never wrote down how a new city should start, which is now a problem.",
+      "must": false
+    },
+    {
+      "id": "p5",
+      "text": "We need a simple playbook that any two people can follow in a month.",
+      "must": true
+    },
+    {
+      "id": "p6",
+      "text": "The playbook should cover the venue, the first agenda, and the code of conduct.",
+      "must": false
+    },
+    {
+      "id": "p7",
+      "text": "Every city should get the same slides, the same sign-in sheet, and the same budget.",
+      "must": false
+    },
+    {
+      "id": "p8",
+      "text": "We also need one shared calendar so people can find the next event.",
+      "must": false
+    },
+    {
+      "id": "p9",
+      "text": "Attendance grew forty percent last year, mostly through word of mouth.",
+      "must": false
+    },
+    {
+      "id": "p10",
+      "text": "Half of the new attendees came with a friend who had been before.",
+      "must": false
+    },
+    {
+      "id": "p11",
+      "text": "The sponsors cover pizza and the room, and they ask for very little.",
+      "must": false
+    },
+    {
+      "id": "p12",
+      "text": "We should protect that by keeping sponsor time under five minutes.",
+      "must": false
+    },
+    {
+      "id": "p13",
+      "text": "The organizers want a yearly in-person gathering to compare notes.",
+      "must": false
+    },
+    {
+      "id": "p14",
+      "text": "My ask is a small travel budget for ten organizers this year.",
+      "must": true
+    },
+    {
+      "id": "p15",
+      "text": "That is roughly the cost of one conference booth and worth far more.",
+      "must": false
+    },
+    {
+      "id": "p16",
+      "text": "The program is the cheapest pipeline we have for senior engineers.",
+      "must": false
+    },
+    {
+      "id": "p17",
+      "text": "A third of last year’s hires had been to at least one meetup.",
+      "must": false
+    },
+    {
+      "id": "p18",
+      "text": "I can share the playbook draft with everyone by the end of the month.",
+      "must": false
+    },
+    {
+      "id": "p19",
+      "text": "Each city keeps its own budget and reports one page a quarter.",
+      "must": false
+    },
+    {
+      "id": "p20",
+      "text": "The playbook will include a checklist for the first three events.",
+      "must": false
+    },
+    {
+      "id": "p21",
+      "text": "Organizers can reuse the slides, but the stories should be local.",
+      "must": false
+    },
+    {
+      "id": "p22",
+      "text": "We will survey attendees twice a year and publish the results.",
+      "must": false
+    },
+    {
+      "id": "p23",
+      "text": "The travel budget would be reviewed again after the first gathering.",
+      "must": false
+    },
+    {
+      "id": "p24",
+      "text": "The next meetup in each city is already on the shared calendar.",
+      "must": false
+    }
+  ],
+  "voiceSample": [
+    "The room was borrowed and the pizza was cheap, and it worked anyway.",
+    "Communities grow where somebody shows up twice in a row."
+  ],
+  "variants": {
+    "tangent": {
+      "transcript": "The community program started as a monthly meetup in one borrowed room. Two years later it runs in six cities with almost no central budget. The organizers are volunteers who give up one evening a month. We never wrote down how a new city should start, which is now a problem. We once tried a completely different tool for this and it went badly. That story deserves its own talk on another day. We need a simple playbook that any two people can follow in a month. The playbook should cover the venue, the first agenda, and the code of conduct. Every city should get the same slides, the same sign-in sheet, and the same budget. We also need one shared calendar so people can find the next event. Attendance grew forty percent last year, mostly through word of mouth. Half of the new attendees came with a friend who had been before. The sponsors cover pizza and the room, and they ask for very little. We should protect that by keeping sponsor time under five minutes. The organizers want a yearly in-person gathering to compare notes. My ask is a small travel budget for ten organizers this year. That is roughly the cost of one conference booth and worth far more. The program is the cheapest pipeline we have for senior engineers. A third of last year’s hires had been to at least one meetup. I can share the playbook draft with everyone by the end of the month. Each city keeps its own budget and reports one page a quarter. The playbook will include a checklist for the first three events. Organizers can reuse the slides, but the stories should be local. We will survey attendees twice a year and publish the results. The travel budget would be reviewed again after the first gathering. The next meetup in each city is already on the shared calendar."
+    },
+    "skip": {
+      "transcript": "The community program started as a monthly meetup in one borrowed room. Two years later it runs in six cities with almost no central budget. The organizers are volunteers who give up one evening a month. We never wrote down how a new city should start, which is now a problem. The playbook should cover the venue, the first agenda, and the code of conduct. Every city should get the same slides, the same sign-in sheet, and the same budget. We also need one shared calendar so people can find the next event. Attendance grew forty percent last year, mostly through word of mouth. Half of the new attendees came with a friend who had been before. The sponsors cover pizza and the room, and they ask for very little. We should protect that by keeping sponsor time under five minutes. The organizers want a yearly in-person gathering to compare notes. My ask is a small travel budget for ten organizers this year. That is roughly the cost of one conference booth and worth far more. The program is the cheapest pipeline we have for senior engineers. A third of last year’s hires had been to at least one meetup. I can share the playbook draft with everyone by the end of the month. Each city keeps its own budget and reports one page a quarter. The playbook will include a checklist for the first three events. Organizers can reuse the slides, but the stories should be local. We will survey attendees twice a year and publish the results. The travel budget would be reviewed again after the first gathering. The next meetup in each city is already on the shared calendar."
+    },
+    "slow": {
+      "transcript": "The community program started as a monthly meetup in one borrowed room. Two years later it runs in six cities with almost no central budget. The organizers are volunteers who give up one evening a month. We never wrote down how a new city should start, which is now a problem. We need a simple playbook that any two people can follow in a month. The playbook should cover the venue, the first agenda, and the code of conduct. Every city should get the same slides, the same sign-in sheet, and the same budget. We also need one shared calendar so people can find the next event. Attendance grew forty percent last year, mostly through word of mouth. Half of the new attendees came with a friend who had been before. The sponsors cover pizza and the room, and they ask for very little. We should protect that by keeping sponsor time under five minutes. The organizers want a yearly in-person gathering to compare notes. My ask is a small travel budget for ten organizers this year. That is roughly the cost of one conference booth and worth far more. The program is the cheapest pipeline we have for senior engineers. A third of last year’s hires had been to at least one meetup. I can share the playbook draft with everyone by the end of the month. Each city keeps its own budget and reports one page a quarter. The playbook will include a checklist for the first three events. Organizers can reuse the slides, but the stories should be local. We will survey attendees twice a year and publish the results. The travel budget would be reviewed again after the first gathering. The next meetup in each city is already on the shared calendar.",
+      "wpmFactor": 0.7
+    },
+    "reorder": {
+      "transcript": "The community program started as a monthly meetup in one borrowed room. We never wrote down how a new city should start, which is now a problem. Two years later it runs in six cities with almost no central budget. The organizers are volunteers who give up one evening a month. We need a simple playbook that any two people can follow in a month. The playbook should cover the venue, the first agenda, and the code of conduct. Every city should get the same slides, the same sign-in sheet, and the same budget. We also need one shared calendar so people can find the next event. Attendance grew forty percent last year, mostly through word of mouth. Half of the new attendees came with a friend who had been before. The sponsors cover pizza and the room, and they ask for very little. We should protect that by keeping sponsor time under five minutes. The organizers want a yearly in-person gathering to compare notes. My ask is a small travel budget for ten organizers this year. That is roughly the cost of one conference booth and worth far more. The program is the cheapest pipeline we have for senior engineers. A third of last year’s hires had been to at least one meetup. I can share the playbook draft with everyone by the end of the month. Each city keeps its own budget and reports one page a quarter. The playbook will include a checklist for the first three events. Organizers can reuse the slides, but the stories should be local. We will survey attendees twice a year and publish the results. The travel budget would be reviewed again after the first gathering. The next meetup in each city is already on the shared calendar."
+    }
+  }
+}

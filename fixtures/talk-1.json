@@ -1,0 +1,142 @@
+{
+  "id": "talk-1",
+  "placeholder": true,
+  "title": "PLACEHOLDER 1 - onboarding talk (replace with your own)",
+  "targetSec": 132,
+  "points": [
+    {
+      "id": "p1",
+      "text": "Last quarter our onboarding took nine days, and every team knew that was far too slow.",
+      "must": false
+    },
+    {
+      "id": "p2",
+      "text": "The support team wrote down every step a new customer had to take from signup to first value.",
+      "must": false
+    },
+    {
+      "id": "p3",
+      "text": "They found three forms that asked for the same company details in slightly different words.",
+      "must": false
+    },
+    {
+      "id": "p4",
+      "text": "Nobody had looked at the whole flow end to end in more than two years.",
+      "must": false
+    },
+    {
+      "id": "p5",
+      "text": "We cut the steps from fourteen to five and the time from nine days to two.",
+      "must": true
+    },
+    {
+      "id": "p6",
+      "text": "The first pilot team finished setup before their coffee had time to go cold.",
+      "must": false
+    },
+    {
+      "id": "p7",
+      "text": "Not every cut was popular, and the sales team pushed back hard on two of them.",
+      "must": false
+    },
+    {
+      "id": "p8",
+      "text": "We kept the approval step because finance would not sign a contract without it.",
+      "must": false
+    },
+    {
+      "id": "p9",
+      "text": "The dashboard now shows where people get stuck, week by week and step by step.",
+      "must": false
+    },
+    {
+      "id": "p10",
+      "text": "Adoption doubled in the first month and support tickets fell by more than half.",
+      "must": false
+    },
+    {
+      "id": "p11",
+      "text": "The lesson is that most friction is old rather than necessary, and nobody owns it.",
+      "must": false
+    },
+    {
+      "id": "p12",
+      "text": "We still have one form that nobody can explain, and we are hunting it down.",
+      "must": false
+    },
+    {
+      "id": "p13",
+      "text": "Next quarter we want to give the billing pages exactly the same treatment.",
+      "must": false
+    },
+    {
+      "id": "p14",
+      "text": "What I need today is one more pilot team for six weeks, starting in January.",
+      "must": true
+    },
+    {
+      "id": "p15",
+      "text": "That is enough to prove the pattern works outside our own department.",
+      "must": false
+    },
+    {
+      "id": "p16",
+      "text": "The finance team already agreed to review the approval step once the pilot is done.",
+      "must": false
+    },
+    {
+      "id": "p17",
+      "text": "If the pilot works, we will retire the old flow at the end of the quarter.",
+      "must": false
+    },
+    {
+      "id": "p18",
+      "text": "Every week we will publish the numbers so nobody has to guess how it is going.",
+      "must": false
+    },
+    {
+      "id": "p19",
+      "text": "The billing team already has a draft of the new flow and is waiting on us.",
+      "must": false
+    },
+    {
+      "id": "p20",
+      "text": "We will measure time to first invoice, not just time to signup.",
+      "must": false
+    },
+    {
+      "id": "p21",
+      "text": "The old flow stays available for six weeks, then it goes dark.",
+      "must": false
+    },
+    {
+      "id": "p22",
+      "text": "Support will get a one-page guide before the change ships.",
+      "must": false
+    },
+    {
+      "id": "p23",
+      "text": "I will bring the pilot numbers to this meeting every month.",
+      "must": false
+    }
+  ],
+  "voiceSample": [
+    "We shipped it in a weekend and learned more than in a quarter.",
+    "The best fix was the one nobody had to explain twice."
+  ],
+  "variants": {
+    "tangent": {
+      "transcript": "Last quarter our onboarding took nine days, and every team knew that was far too slow. The support team wrote down every step a new customer had to take from signup to first value. They found three forms that asked for the same company details in slightly different words. Nobody had looked at the whole flow end to end in more than two years. We once tried a completely different tool for this and it went badly. That story deserves its own talk on another day. We cut the steps from fourteen to five and the time from nine days to two. The first pilot team finished setup before their coffee had time to go cold. Not every cut was popular, and the sales team pushed back hard on two of them. We kept the approval step because finance would not sign a contract without it. The dashboard now shows where people get stuck, week by week and step by step. Adoption doubled in the first month and support tickets fell by more than half. The lesson is that most friction is old rather than necessary, and nobody owns it. We still have one form that nobody can explain, and we are hunting it down. Next quarter we want to give the billing pages exactly the same treatment. What I need today is one more pilot team for six weeks, starting in January. That is enough to prove the pattern works outside our own department. The finance team already agreed to review the approval step once the pilot is done. If the pilot works, we will retire the old flow at the end of the quarter. Every week we will publish the numbers so nobody has to guess how it is going. The billing team already has a draft of the new flow and is waiting on us. We will measure time to first invoice, not just time to signup. The old flow stays available for six weeks, then it goes dark. Support will get a one-page guide before the change ships. I will bring the pilot numbers to this meeting every month."
+    },
+    "skip": {
+      "transcript": "Last quarter our onboarding took nine days, and every team knew that was far too slow. The support team wrote down every step a new customer had to take from signup to first value. They found three forms that asked for the same company details in slightly different words. Nobody had looked at the whole flow end to end in more than two years. The first pilot team finished setup before their coffee had time to go cold. Not every cut was popular, and the sales team pushed back hard on two of them. We kept the approval step because finance would not sign a contract without it. The dashboard now shows where people get stuck, week by week and step by step. Adoption doubled in the first month and support tickets fell by more than half. The lesson is that most friction is old rather than necessary, and nobody owns it. We still have one form that nobody can explain, and we are hunting it down. Next quarter we want to give the billing pages exactly the same treatment. What I need today is one more pilot team for six weeks, starting in January. That is enough to prove the pattern works outside our own department. The finance team already agreed to review the approval step once the pilot is done. If the pilot works, we will retire the old flow at the end of the quarter. Every week we will publish the numbers so nobody has to guess how it is going. The billing team already has a draft of the new flow and is waiting on us. We will measure time to first invoice, not just time to signup. The old flow stays available for six weeks, then it goes dark. Support will get a one-page guide before the change ships. I will bring the pilot numbers to this meeting every month."
+    },
+    "slow": {
+      "transcript": "Last quarter our onboarding took nine days, and every team knew that was far too slow. The support team wrote down every step a new customer had to take from signup to first value. They found three forms that asked for the same company details in slightly different words. Nobody had looked at the whole flow end to end in more than two years. We cut the steps from fourteen to five and the time from nine days to two. The first pilot team finished setup before their coffee had time to go cold. Not every cut was popular, and the sales team pushed back hard on two of them. We kept the approval step because finance would not sign a contract without it. The dashboard now shows where people get stuck, week by week and step by step. Adoption doubled in the first month and support tickets fell by more than half. The lesson is that most friction is old rather than necessary, and nobody owns it. We still have one form that nobody can explain, and we are hunting it down. Next quarter we want to give the billing pages exactly the same treatment. What I need today is one more pilot team for six weeks, starting in January. That is enough to prove the pattern works outside our own department. The finance team already agreed to review the approval step once the pilot is done. If the pilot works, we will retire the old flow at the end of the quarter. Every week we will publish the numbers so nobody has to guess how it is going. The billing team already has a draft of the new flow and is waiting on us. We will measure time to first invoice, not just time to signup. The old flow stays available for six weeks, then it goes dark. Support will get a one-page guide before the change ships. I will bring the pilot numbers to this meeting every month.",
+      "wpmFactor": 0.7
+    },
+    "reorder": {
+      "transcript": "Last quarter our onboarding took nine days, and every team knew that was far too slow. Nobody had looked at the whole flow end to end in more than two years. The support team wrote down every step a new customer had to take from signup to first value. They found three forms that asked for the same company details in slightly different words. We cut the steps from fourteen to five and the time from nine days to two. The first pilot team finished setup before their coffee had time to go cold. Not every cut was popular, and the sales team pushed back hard on two of them. We kept the approval step because finance would not sign a contract without it. The dashboard now shows where people get stuck, week by week and step by step. Adoption doubled in the first month and support tickets fell by more than half. The lesson is that most friction is old rather than necessary, and nobody owns it. We still have one form that nobody can explain, and we are hunting it down. Next quarter we want to give the billing pages exactly the same treatment. What I need today is one more pilot team for six weeks, starting in January. That is enough to prove the pattern works outside our own department. The finance team already agreed to review the approval step once the pilot is done. If the pilot works, we will retire the old flow at the end of the quarter. Every week we will publish the numbers so nobody has to guess how it is going. The billing team already has a draft of the new flow and is waiting on us. We will measure time to first invoice, not just time to signup. The old flow stays available for six weeks, then it goes dark. Support will get a one-page guide before the change ships. I will bring the pilot numbers to this meeting every month."
+    }
+  }
+}
