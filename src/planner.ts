@@ -2,11 +2,7 @@ import { pendingPoints, wordBudget, type Ledger } from './ledger.ts';
 import { verifyPlan, type PlanLine } from './verifier.ts';
 
 export interface PlanReply {
-  text: string;
-  model: string;
-  ttftMs: number;
-  totalMs: number;
-  outputTokens: number;
+  text: string; model: string; ttftMs: number; totalMs: number; outputTokens: number;
 }
 
 export interface PlannerInput {
@@ -53,7 +49,7 @@ export function buildPrompt(input: PlannerInput): string {
     'Word budget: ' + wordBudget(ledger) + ' words',
     'State: ' + ledger.state,
     '',
-    "The speaker's voice, from their own notes:",
+    "The speaker's voice, from their own notes (tone only; do not copy these sentences):",
     ...voice,
     '',
     'Write plain text, one sentence per line, each line starting with a tag and a pipe:',
@@ -62,6 +58,10 @@ export function buildPrompt(input: PlannerInput): string {
     'drop| p2',
     '',
     'Rules:',
+    '- write only what the speaker says next; never comment on the talk, the plan or the process',
+    '- use at most one bridge line, and only when the state is OFF_SCRIPT',
+    '- the voice sample shows tone only; never copy its sentences into the plan',
+    '- if the budget exceeds what the points need, add concrete detail or examples, never filler',
     '- total words are 85 to 105 percent of the word budget',
     '- every pending must-say point appears exactly once',
     '- never use the id of a point already said',
@@ -108,9 +108,7 @@ export function parsePlan(text: string, ledger: Ledger): ParseResult {
 
 function proseWords(lines: PlanLine[]): number {
   return lines.reduce(
-    (total, line) =>
-      total +
-      (line.kind === 'drop' ? 0 : line.text.split(/\s+/).filter(Boolean).length),
+    (total, line) => total + (line.kind === 'drop' ? 0 : line.text.split(/\s+/).filter(Boolean).length),
     0,
   );
 }
@@ -172,8 +170,8 @@ export async function plan(input: PlannerInput): Promise<PlanOutcome> {
 
   if ('error' in parsed) {
     return {
-      lines: input.currentPlan, kept: true, repaired: true,
-      attempts: CANDIDATES + 1, failure: 'parse: ' + parsed.error, replies,
+      lines: input.currentPlan, kept: true, repaired: true, replies,
+      attempts: CANDIDATES + 1, failure: 'parse: ' + parsed.error,
     };
   }
   const verdict = verifyPlan(parsed.lines, input.ledger);
@@ -181,8 +179,8 @@ export async function plan(input: PlannerInput): Promise<PlanOutcome> {
     return { lines: parsed.lines, kept: false, repaired: true, attempts: CANDIDATES + 1, replies };
   }
   return {
-    lines: input.currentPlan, kept: true, repaired: true,
-    attempts: CANDIDATES + 1, failure: verdict.failed, replies,
+    lines: input.currentPlan, kept: true, repaired: true, replies,
+    attempts: CANDIDATES + 1, failure: verdict.failed,
   };
 }
 
