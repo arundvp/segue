@@ -1,9 +1,12 @@
 import { defineConfig } from 'vitest/config';
 
+const target = 'http://127.0.0.1:8787';
+
 export default defineConfig({
   server: {
     proxy: {
-      '/plan': 'http://127.0.0.1:8787',
+      '/plan': target,
+      '/transcribe': target,
     },
   },
   test: {
