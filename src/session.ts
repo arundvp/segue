@@ -20,6 +20,7 @@ import {
 } from './aligner.ts';
 import { requestBridge, schedule, shouldRewrite, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
+import { Coverage } from './coverage.ts';
 import { chipsFor, plannedForDisplay, repeatsPoint, FROZEN_COUNT, type SessionState } from './view.ts';
 
 export interface SessionDeps {
@@ -43,6 +44,7 @@ export class Session {
   private baseline: Ledger;
   private align: AlignState = initialAlignState();
   private script: ScriptWord[];
+  private coverage: Coverage;
   private buffer: string[] = [];
   private transcript: string[] = [];
   private order: string[] = [];
@@ -65,6 +67,7 @@ export class Session {
     this.ledger = createLedger(points, targetSec);
     this.baseline = this.ledger;
     this.script = buildScript(this.ledger.points);
+    this.coverage = new Coverage(this.script);
   }
 
   get state(): SessionState {
@@ -96,6 +99,7 @@ export class Session {
       this.pushSentenceWord(raw);
       const heard = alignWord(this.align, raw, this.script);
       this.align = heard.state;
+      this.coverage.observe(raw);
       if (heard.missed.length > 0) this.missed = [...this.missed, ...heard.missed].slice(-100);
       if (heard.event !== 'ON_SCRIPT') {
         this.ledger = setState(this.ledger, heard.event);
@@ -113,13 +117,11 @@ export class Session {
   }
 
   stop(): void {}
-
   private markCompleted(): void {
-    for (const point of pendingPoints(this.ledger)) {
-      const indices = this.script.flatMap((w, i) => (w.pointId === point.id ? [i] : []));
-      const hits = indices.filter((i) => this.align.matched.includes(i)).length;
-      if (indices.length > 0 && hits / indices.length >= 0.7) this.ledger = markSaid(this.ledger, point.id);
-    }
+    const { said, missing } = this.coverage.completion(this.ledger, this.align.matched);
+    for (const id of said) this.ledger = markSaid(this.ledger, id);
+    const fresh = missing.filter((word) => !this.missed.includes(word));
+    if (fresh.length > 0) this.missed = [...this.missed, ...fresh].slice(-100);
   }
 
   private measure(): void {

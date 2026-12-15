@@ -58,7 +58,7 @@ export function buildScript(points: Point[]): ScriptWord[] {
   return words;
 }
 
-function normalize(word: string): string {
+export function normalize(word: string): string {
   return word.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 

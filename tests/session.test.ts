@@ -119,6 +119,20 @@ describe('Session', () => {
     expect(session.state.missed).toContain('beta');
   });
 
+  it('marks a far point said from noisy scattered matches and reports its missing words', () => {
+    const filler = Array.from({ length: 40 }, (_, i) => 'filler' + i).join(' ');
+    const session = new Session(
+      [
+        { id: 'p1', text: filler, must: false },
+        { id: 'p2', text: 'leaders economy will wrap up summit in Miami today', must: false },
+      ],
+      600,
+    );
+    session.hear(['lead', 'qqq', 'econ', 'qqq', 'will', 'wrap', 'qqq', 'summ', 'qqq', 'Miami', 'today']);
+    expect(session.state.ledger.points[1].status).toBe('said');
+    expect(session.state.missed).toEqual(expect.arrayContaining(['up', 'in']));
+  });
+
   it('keeps the full transcript while the ledger keeps the last three sentences', () => {
     const session = new Session(points, 60);
     session.hear(['one.', 'two.', 'three.', 'four.']);
