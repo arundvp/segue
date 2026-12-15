@@ -18,14 +18,8 @@ import {
   type ScriptWord,
 } from './aligner.ts';
 import { plan, shouldRewrite, type PlannerInput, type PlanOutcome } from './planner.ts';
-import type { PlanLine } from './verifier.ts';
-import {
-  chipsFor,
-  plannedForDisplay,
-  spokenLines,
-  FROZEN_COUNT,
-  type SessionState,
-} from './view.ts';
+import type { Schedule } from './verifier.ts';
+import { chipsFor, plannedForDisplay, FROZEN_COUNT, type SessionState } from './view.ts';
 
 export interface SessionDeps {
   planFn?: (input: PlannerInput) => Promise<PlanOutcome>;
@@ -50,7 +44,7 @@ export class Session {
   private script: ScriptWord[];
   private lastIndex = new Map<string, number>();
   private buffer: string[] = [];
-  private planLines: PlanLine[] = [];
+  private order: string[] = [];
   private frozen: string[] = [];
   private model = '';
   private rewriteMs = 0;
@@ -67,7 +61,6 @@ export class Session {
   constructor(
     points: PointInput[],
     targetSec: number,
-    private voice: string[],
     private deps: SessionDeps = {},
   ) {
     this.ledger = createLedger(points, targetSec);
@@ -80,8 +73,8 @@ export class Session {
     const { ledger, frozen, model, rewriteMs, rewriting, error, keptReason, missed } = this;
     return {
       ledger, frozen, model, rewriteMs, rewriting, error, keptReason, missed,
-      planned: plannedForDisplay(this.planLines),
-      chips: chipsFor(ledger, this.planLines),
+      planned: plannedForDisplay(this.order, this.ledger),
+      chips: chipsFor(this.ledger, this.order),
     };
   }
 
@@ -171,9 +164,9 @@ export class Session {
     const started = this.nowMs();
 
     try {
-      const outcome = await (this.deps.planFn ?? plan)({ ledger: this.ledger, voiceSample: this.voice, currentPlan: this.planLines, planUrl: '/plan', signal: controller.signal });
+      const outcome = await (this.deps.planFn ?? plan)({ ledger: this.ledger, planUrl: '/plan', signal: controller.signal });
       if (generation !== this.generation) return;
-      if (!outcome.kept) this.apply(outcome.lines);
+      if (!outcome.kept) this.apply(outcome.schedule);
       this.keptReason = outcome.kept ? (outcome.failure ?? 'kept current plan') : '';
       this.model = outcome.replies.at(-1)?.model ?? '';
       this.rewriteMs = Math.round(this.nowMs() - started);
@@ -186,11 +179,11 @@ export class Session {
     }
   }
 
-  private apply(lines: PlanLine[]): void {
-    this.planLines = lines;
-    this.frozen = spokenLines(lines)
+  private apply(schedule: Schedule): void {
+    this.order = schedule.order;
+    this.frozen = this.order
       .slice(0, FROZEN_COUNT)
-      .map((line) => line.text);
+      .map((id) => this.ledger.points.find((point) => point.id === id)?.text ?? '');
     this.ledger = setState(setFrozenLines(this.ledger, this.frozen), 'ON_SCRIPT');
     this.baseline = this.ledger;
   }

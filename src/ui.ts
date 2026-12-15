@@ -1,7 +1,6 @@
 import { Session } from './session.ts';
 import type { SessionState } from './view.ts';
 import { startMic, type Mic } from './sources/mic.ts';
-import type { PlanLine } from './verifier.ts';
 import type { PointInput } from './ledger.ts';
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -37,8 +36,6 @@ export function parsePoints(text: string): PointInput[] {
   return points;
 }
 
-const lineText = (line: PlanLine): string => (line.kind === 'drop' ? '' : line.text);
-
 export function startUi(): void {
   const clock = byId('clock');
   const status = byId('status');
@@ -48,7 +45,6 @@ export function startUi(): void {
   const form = byId<HTMLFormElement>('setup');
   const pointsInput = byId<HTMLTextAreaElement>('points');
   const minutesInput = byId<HTMLInputElement>('minutes');
-  const voiceInput = byId<HTMLTextAreaElement>('voice');
   const spokenZone = byId('spoken');
   const missedZone = byId('missed');
   const frozenZone = byId('frozen');
@@ -99,7 +95,7 @@ export function startUi(): void {
     fill(spokenZone, state.ledger.spoken);
     fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
     fill(frozenZone, state.frozen);
-    fill(plannedZone, state.planned.map(lineText).filter(Boolean));
+    fill(plannedZone, state.planned.map((line) => line.id + ' · ' + line.text));
     renderChips(state);
   };
 
@@ -112,12 +108,7 @@ export function startUi(): void {
       error.textContent = 'Add at least one point and a target length in minutes.';
       return;
     }
-    const voice = voiceInput.value
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
-
-    session = new Session(points, Math.round(minutes * 60), voice);
+    session = new Session(points, Math.round(minutes * 60));
     form.hidden = true;
     live.hidden = false;
     render();

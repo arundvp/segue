@@ -1,5 +1,4 @@
 import type { Ledger } from './ledger.ts';
-import type { PlanLine } from './verifier.ts';
 
 export type ChipState = 'said' | 'scheduled' | 'at risk';
 
@@ -9,10 +8,15 @@ export interface Chip {
   state: ChipState;
 }
 
+export interface PlannedLine {
+  id: string;
+  text: string;
+}
+
 export interface SessionState {
   ledger: Ledger;
   frozen: string[];
-  planned: PlanLine[];
+  planned: PlannedLine[];
   chips: Chip[];
   model: string;
   rewriteMs: number;
@@ -24,21 +28,15 @@ export interface SessionState {
 
 export const FROZEN_COUNT = 2;
 
-export type SpokenLine = Exclude<PlanLine, { kind: 'drop' }>;
-
-export function spokenLines(lines: PlanLine[]): SpokenLine[] {
-  return lines.filter((line): line is SpokenLine => line.kind !== 'drop');
+export function plannedForDisplay(order: string[], ledger: Ledger): PlannedLine[] {
+  return order.slice(FROZEN_COUNT).map((id) => {
+    const point = ledger.points.find((candidate) => candidate.id === id);
+    return { id, text: point?.text ?? '' };
+  });
 }
 
-export function plannedForDisplay(lines: PlanLine[]): PlanLine[] {
-  const frozen = new Set<PlanLine>(spokenLines(lines).slice(0, FROZEN_COUNT));
-  return lines.filter((line) => !frozen.has(line));
-}
-
-export function chipsFor(ledger: Ledger, lines: PlanLine[]): Chip[] {
-  const scheduled = new Set(
-    lines.filter((line) => line.kind === 'point').map((line) => (line as { id: string }).id),
-  );
+export function chipsFor(ledger: Ledger, order: string[]): Chip[] {
+  const scheduled = new Set(order);
   return ledger.points
     .filter((point) => point.must)
     .map((point) => ({

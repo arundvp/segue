@@ -1,20 +1,22 @@
-import { pendingPoints, wordBudget, type Ledger } from './ledger.ts';
-import { verifyPlan, type PlanLine } from './verifier.ts';
+import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
+import { verifySchedule, type Schedule } from './verifier.ts';
 
 export interface PlanReply {
-  text: string; model: string; ttftMs: number; totalMs: number; outputTokens: number;
+  text: string;
+  model: string;
+  ttftMs: number;
+  totalMs: number;
+  outputTokens: number;
 }
 
 export interface PlannerInput {
   ledger: Ledger;
-  voiceSample: string[];
-  currentPlan: PlanLine[];
   planUrl?: string;
   signal?: AbortSignal;
 }
 
 export interface PlanOutcome {
-  lines: PlanLine[];
+  schedule: Schedule;
   kept: boolean;
   repaired: boolean;
   attempts: number;
@@ -22,62 +24,39 @@ export interface PlanOutcome {
   replies: PlanReply[];
 }
 
-const CANDIDATES = 3;
+const EMPTY: Schedule = { order: [], drops: [] };
 
 export function buildPrompt(input: PlannerInput): string {
   const { ledger } = input;
   const pending = pendingPoints(ledger).map(
-    (point) => point.id + (point.must ? ' [must-say] ' : ' ') + point.text,
+    (point) => point.id + (point.must ? ' [must-say] ' : ' ') +
+      '(' + countWords(point.text) + ' words) ' + point.text,
   );
-  const spoken = ledger.spoken.length > 0 ? ledger.spoken.map((s) => '- ' + s) : ['- (nothing yet)'];
-  const frozen =
-    ledger.frozenLines.length > 0 ? ledger.frozenLines.map((s) => '- ' + s) : ['- (none)'];
-  const voice = input.voiceSample.map((s) => '- ' + s);
 
   return [
-    'You are rewriting the rest of a talk that is being given right now.',
+    'You schedule the remaining points of a talk that is being given right now.',
     '',
-    'Pending points (id, then text; [must-say] points cannot be dropped):',
+    'Pending points:',
     ...pending,
     '',
-    'Last three sentences actually spoken:',
-    ...spoken,
-    '',
-    'Frozen lines: the rewrite must follow them and must not repeat them:',
-    ...frozen,
-    '',
-    'Word budget: ' + wordBudget(ledger) + ' words',
+    'Word budget: ' + wordBudget(ledger) + ' words. The points you plan may not exceed it.',
     'State: ' + ledger.state,
     '',
-    "The speaker's voice, from their own notes (tone only; do not copy these sentences):",
-    ...voice,
+    'Reply with exactly two lines and nothing else:',
+    'plan| the pending point ids in the order to speak them',
+    'drop| ids left out to save time (optional; never a [must-say] point)',
     '',
-    'Write plain text, one sentence per line, each line starting with a tag and a pipe:',
-    'bridge| a sentence that connects a tangent back to the talk',
-    'p1| a sentence that covers point p1',
-    'drop| p2',
-    '',
-    'Rules:',
-    '- write only what the speaker says next; never comment on the plan, the process or the app',
-    '- only one bridge line, only when the state is OFF_SCRIPT; it may refer to what was just said',
-    '- the voice sample shows tone only; never copy its sentences into the plan',
-    '- never invent names, numbers, quotes, events or details that are not in the points, spoken lines, frozen lines or voice sample',
-    '- to reach the budget, restate and explain the points in more depth; do not add new information',
-    '- total words are 85 to 105 percent of the word budget',
-    '- every pending must-say point appears exactly once',
-    '- never use the id of a point already said',
-    '- a bridge line comes first only when the state is OFF_SCRIPT; no bridge otherwise',
-    '- no sentence longer than 22 words; no markup and no stage directions',
-    '- drop only points that are not must-say',
-    'Blank lines are ignored; any line without a valid tag is a parse failure.',
+    'Never invent or change any words. Every pending point appears exactly once',
+    'across the two lines. You choose order and drops only.',
   ].join('\n');
 }
 
-export type ParseResult = { lines: PlanLine[] } | { error: string };
+export type ParseResult = { schedule: Schedule } | { error: string };
 
 export function parsePlan(text: string, ledger: Ledger): ParseResult {
-  const ids = new Set(ledger.points.map((point) => point.id));
-  const lines: PlanLine[] = [];
+  const pending = new Set(pendingPoints(ledger).map((point) => point.id));
+  let order: string[] | null = null;
+  const drops: string[] = [];
 
   for (const raw of text.split('\n')) {
     const line = raw.trim();
@@ -90,28 +69,32 @@ export function parsePlan(text: string, ledger: Ledger): ParseResult {
     }
     const tag = line.slice(0, bar).trim();
     const rest = line.slice(bar + 1).trim();
-    if (tag === 'bridge') {
-      lines.push({ kind: 'bridge', text: rest });
-    } else if (tag === 'drop') {
-      if (rest === '' || /\s/.test(rest)) {
-        return { error: 'drop line needs exactly one point id: ' + line };
+    if (tag === 'plan') {
+      if (order !== null) {
+        return { error: 'more than one plan line' };
       }
-      lines.push({ kind: 'drop', id: rest });
-    } else if (ids.has(tag)) {
-      lines.push({ kind: 'point', id: tag, text: rest });
+      order = rest.split(/\s+/).filter(Boolean);
+    } else if (tag === 'drop') {
+      drops.push(...rest.split(/\s+/).filter(Boolean));
     } else {
       return { error: 'unknown tag: ' + tag };
     }
   }
 
-  return { lines };
-}
-
-function proseWords(lines: PlanLine[]): number {
-  return lines.reduce(
-    (total, line) => total + (line.kind === 'drop' ? 0 : line.text.split(/\s+/).filter(Boolean).length),
-    0,
-  );
+  if (order === null) {
+    return { error: 'missing plan line' };
+  }
+  const seen = new Set<string>();
+  for (const id of [...order, ...drops]) {
+    if (!pending.has(id)) {
+      return { error: 'id is not pending: ' + id };
+    }
+    if (seen.has(id)) {
+      return { error: 'id appears twice: ' + id };
+    }
+    seen.add(id);
+  }
+  return { schedule: { order, drops } };
 }
 
 async function callPlan(url: string, prompt: string, signal?: AbortSignal): Promise<PlanReply> {
@@ -131,58 +114,33 @@ async function callPlan(url: string, prompt: string, signal?: AbortSignal): Prom
 export async function plan(input: PlannerInput): Promise<PlanOutcome> {
   const url = input.planUrl ?? '/plan';
   const prompt = buildPrompt(input);
-  const replies = await Promise.all(
-    Array.from({ length: CANDIDATES }, () => callPlan(url, prompt, input.signal)),
-  );
-  const budget = wordBudget(input.ledger);
-  let best: { lines: PlanLine[]; distance: number } | null = null;
-  let failure: string | null = null;
-
-  for (const reply of replies) {
-    const parsed = parsePlan(reply.text, input.ledger);
-    if ('error' in parsed) {
-      failure = failure ?? 'parse: ' + parsed.error;
-      continue;
+  const replies = [await callPlan(url, prompt, input.signal)];
+  const first = parsePlan(replies[0].text, input.ledger);
+  let reason: string;
+  if ('error' in first) {
+    reason = 'parse: ' + first.error;
+  } else {
+    const verdict = verifySchedule(first.schedule, input.ledger);
+    if (verdict.ok) {
+      return { schedule: first.schedule, kept: false, repaired: false, attempts: 1, replies };
     }
-    const verdict = verifyPlan(parsed.lines, input.ledger);
-    if (!verdict.ok) {
-      failure = failure ?? verdict.failed;
-      continue;
-    }
-    const distance = Math.abs(proseWords(parsed.lines) - budget);
-    if (best === null || distance < best.distance) {
-      best = { lines: parsed.lines, distance };
-    }
+    reason = verdict.failed;
   }
-
-  if (best !== null) {
-    return { lines: best.lines, kept: false, repaired: false, attempts: CANDIDATES, replies };
-  }
-
-  const reason = failure ?? 'parse: no usable answer';
   const repair = await callPlan(
     url,
-    prompt + '\n\nYour previous answer failed this check: ' + reason +
-      '. Rewrite the plan so that it passes.',
+    prompt + '\n\nYour previous answer failed: ' + reason + '. Reply again with corrected plan and drop lines.',
     input.signal,
   );
   replies.push(repair);
-  const parsed = parsePlan(repair.text, input.ledger);
-
-  if ('error' in parsed) {
-    return {
-      lines: input.currentPlan, kept: true, repaired: true, replies,
-      attempts: CANDIDATES + 1, failure: 'parse: ' + parsed.error,
-    };
+  const second = parsePlan(repair.text, input.ledger);
+  if ('error' in second) {
+    return { schedule: EMPTY, kept: true, repaired: true, attempts: 2, failure: 'parse: ' + second.error, replies };
   }
-  const verdict = verifyPlan(parsed.lines, input.ledger);
-  if (verdict.ok) {
-    return { lines: parsed.lines, kept: false, repaired: true, attempts: CANDIDATES + 1, replies };
+  const verdict2 = verifySchedule(second.schedule, input.ledger);
+  if (verdict2.ok) {
+    return { schedule: second.schedule, kept: false, repaired: true, attempts: 2, replies };
   }
-  return {
-    lines: input.currentPlan, kept: true, repaired: true, replies,
-    attempts: CANDIDATES + 1, failure: verdict.failed,
-  };
+  return { schedule: EMPTY, kept: true, repaired: true, attempts: 2, failure: verdict2.failed, replies };
 }
 
 export function shouldRewrite(previous: Ledger, next: Ledger): boolean {

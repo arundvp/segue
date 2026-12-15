@@ -15,12 +15,11 @@ import {
 import { alignWord, buildScript, initialAlignState } from '../src/aligner.ts';
 import { plan, shouldRewrite, type PlannerInput, type PlanOutcome } from '../src/planner.ts';
 import {
-  checkBridge,
+  checkBudget,
   checkDrop,
+  checkDuplicates,
   checkMustSay,
   checkSaidIds,
-  checkSentenceShape,
-  checkWordBudget,
   type CheckResult,
 } from '../src/verifier.ts';
 
@@ -38,11 +37,10 @@ type Flag = 'pass' | 'fail';
 export interface Row {
   scenario: string;
   variant: string;
-  word_budget: Flag;
+  budget: Flag;
   must_say: Flag;
   already_said: Flag;
-  bridge: Flag;
-  sentence: Flag;
+  duplicate: Flag;
   drop: Flag;
   ms_to_rewrite: number;
   tokens_per_second: number;
@@ -57,8 +55,8 @@ export interface ScenarioDeps {
 }
 
 const COLUMNS: Array<keyof Row> = [
-  'scenario', 'variant', 'word_budget', 'must_say', 'already_said', 'bridge',
-  'sentence', 'drop', 'ms_to_rewrite', 'tokens_per_second', 'model', 'kept',
+  'scenario', 'variant', 'budget', 'must_say', 'already_said', 'duplicate',
+  'drop', 'ms_to_rewrite', 'tokens_per_second', 'model', 'kept',
 ];
 
 const flag = (result: CheckResult): Flag => (result === 'pass' ? 'pass' : 'fail');
@@ -103,26 +101,20 @@ export async function runScenario(
     }
 
     const began = now();
-    const planned = await runPlan({
-      ledger,
-      voiceSample: fixture.voiceSample,
-      currentPlan: [],
-      planUrl: deps.planUrl,
-    });
+    const planned = await runPlan({ ledger, planUrl: deps.planUrl });
     const elapsedMs = now() - began;
     const tokens = planned.replies.reduce((sum, reply) => sum + reply.outputTokens, 0);
     const seconds = planned.replies.reduce((sum, reply) => sum + reply.totalMs, 0) / 1000;
-    const lines = planned.lines;
+    const schedule = planned.schedule;
 
     return {
       scenario: fixture.id,
       variant: variantName,
-      word_budget: flag(checkWordBudget(lines, ledger)),
-      must_say: flag(checkMustSay(lines, ledger)),
-      already_said: flag(checkSaidIds(lines, ledger)),
-      bridge: flag(checkBridge(lines, ledger)),
-      sentence: flag(checkSentenceShape(lines)),
-      drop: flag(checkDrop(lines, ledger)),
+      budget: flag(checkBudget(schedule, ledger)),
+      must_say: flag(checkMustSay(schedule, ledger)),
+      already_said: flag(checkSaidIds(schedule, ledger)),
+      duplicate: flag(checkDuplicates(schedule, ledger)),
+      drop: flag(checkDrop(schedule, ledger)),
       ms_to_rewrite: Math.round(elapsedMs),
       tokens_per_second: seconds > 0 ? Math.round((tokens / seconds) * 10) / 10 : 0,
       model: planned.replies.at(-1)?.model ?? '',

@@ -30,10 +30,10 @@ const fixture: Fixture = {
 };
 
 const outcome: PlanOutcome = {
-  lines: [],
+  schedule: { order: ['p1', 'p3', 'p2', 'p4'], drops: [] },
   kept: true,
   repaired: false,
-  attempts: 3,
+  attempts: 1,
   replies: [
     { text: '', model: 'fake-model', ttftMs: 1, totalMs: 2, outputTokens: 10 },
   ],
@@ -48,7 +48,7 @@ describe('runScenario', () => {
     expect(row.variant).toBe('tangent');
     expect(row.kept).toBe(true);
     expect(row.model).toBe('fake-model');
-    expect(row.word_budget).toBe('fail');
+    expect(row.budget).toBe('pass');
     expect(row.tokens_per_second).toBe(5000);
     expect(row.ms_to_rewrite).toBeGreaterThanOrEqual(0);
   });
@@ -85,10 +85,10 @@ describe('toCsv', () => {
     const csv = toCsv([row]);
     const lines = csv.trim().split('\n');
     expect(lines[0]).toBe(
-      'scenario,variant,word_budget,must_say,already_said,bridge,sentence,drop,' +
+      'scenario,variant,budget,must_say,already_said,duplicate,drop,' +
         'ms_to_rewrite,tokens_per_second,model,kept',
     );
-    expect(lines[1]).toContain('tiny,tangent,fail,fail,pass,fail,pass,pass');
+    expect(lines[1]).toContain('tiny,tangent,pass,pass,fail,pass,pass');
     expect(lines[1]).toContain('fake-model');
   });
 });
