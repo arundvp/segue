@@ -179,7 +179,7 @@ export function createApp(options: AppOptions = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 8787);
-  createApp().listen(port, () => {
+  createApp().listen(port, '127.0.0.1', () => {
     console.log('segue server on http://localhost:' + port);
   });
 }

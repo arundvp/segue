@@ -109,9 +109,11 @@ export function alignWord(
   const here = script[state.position]?.pointId;
   const allowed = (i: number): boolean => !STOPWORDS.has(word) || script[i].pointId === here;
   let found = -1;
+  let exact = false;
   for (let i = state.position; i < windowEnd; i += 1) {
     if (allowed(i) && normalize(script[i].word) === word) {
       found = i;
+      exact = true;
       break;
     }
   }
@@ -142,9 +144,10 @@ export function alignWord(
   const lastTwo = hits.slice(-2);
   const inOrder = lastTwo.length === CONFIRMATIONS && lastTwo[1] === lastTwo[0] + 1;
   if (!inOrder) {
+    const unmatched = exact ? 0 : state.unmatched + 1;
     return {
-      state: { position: state.position, unmatched: 0, recent, matched },
-      event: 'ON_SCRIPT',
+      state: { position: state.position, unmatched, recent, matched },
+      event: unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT',
       position: state.position,
       skipped: [],
       missed: [],

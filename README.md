@@ -1,10 +1,11 @@
 # Segue
 
-A browser teleprompter for rehearsing a talk. It tracks your speech against
-your script word by word, shows which words you skipped, and when you drift,
-skip a point, or fall behind the clock, it asks a language model to re-schedule
-the remaining points — order and drops only, never new words. The next two
-lines stay frozen.
+A browser teleprompter for rehearsing a talk. It listens to you speak, tracks
+your script word by word, tolerates small mishearings, and shows the words you
+skipped. The next two lines stay frozen. When you drift off script or fall
+behind the clock, plain code re-schedules the remaining points — in your order,
+dropping optional points from the end until the words fit — and a language
+model writes at most one bridge sentence to carry you back.
 
 ## Run it
 
@@ -15,71 +16,76 @@ npm install
 cp .env.example .env      # then put a Fireworks key in .env
 npm test                  # all tests pass without any API key
 npm run dev               # starts the server and the page
-npm run bench             # runs the replay benchmark (needs the key)
+npm run bench             # replay benchmark (no key needed)
 ```
 
-Open http://localhost:5173 in desktop Chrome, paste bullet points (a line
-starting with `*` is must-say), set the target length, and press Start. The
-Missed zone lists script words the tracker saw you skip; chips show must-say
-points as said, scheduled or at risk.
+Open http://localhost:5173 in Chrome, paste bullet points (a line starting with
+`*` is must-say), set the target length, and press Start. Speech input uses
+Chrome's recognizer by default; set `SPEECH_SOURCE=whisper` in `.env` to send
+rolling audio windows to Whisper on Fireworks instead (`FIREWORKS_ASR_MODEL`,
+default `whisper-v3`).
+
+## How it works
+
+- **Tracker** (`src/aligner.ts`): a heard word matches when the edit distance is
+  at most 1 for words of five letters or fewer and at most 2 for longer words.
+  The position advances only when two of the last three heard words match
+  consecutive script words; a stray word can never jump it. A point counts as
+  said at 70% of its words, and every skipped script word is listed in Missed.
+- **Scheduler** (`src/planner.ts`): plain code. Script order is kept; optional
+  points are dropped from the end until the planned words fit the budget.
+- **Bridge** (`src/planner.ts` + `server/`): after three seconds off script, the
+  model writes one sentence of at most 22 words connecting the last spoken line
+  to the next point. It is rejected if it contains a number or a name that is
+  not in the script or the spoken text. Time to first token and total time are
+  logged for every call.
 
 ## Benchmark results
 
 `npm run bench` replays five placeholder talks through four variants each
-(tangent, skip, slow, reorder) and records, per scenario, whether the verified
-schedule passed each check (budget, must-say, already-said, duplicate, drop),
-the time from trigger to verified schedule, tokens per second, and the served
-model.
+(tangent, skip, slow, reorder) and checks the deterministic schedule against
+five checks: budget, must-say, already-said, duplicate, drop.
 
-> The table below comes from the earlier prose-rewrite mode and is stale.
-> Re-run `npm run bench` after this change and refresh this section.
+| Scenario | Budget | Must-say | Said | Duplicate | Drop | ms |
+| --- | --- | --- | --- | --- | --- | ---: |
+| talk-1/tangent | pass | pass | pass | pass | pass | 0 |
+| talk-1/skip | pass | pass | pass | pass | pass | 0 |
+| talk-1/slow | pass | pass | pass | pass | pass | 0 |
+| talk-1/reorder | pass | pass | pass | pass | pass | 0 |
+| talk-2/tangent | pass | pass | pass | pass | pass | 0 |
+| talk-2/skip | pass | pass | pass | pass | pass | 0 |
+| talk-2/slow | pass | pass | pass | pass | pass | 0 |
+| talk-2/reorder | pass | pass | pass | pass | pass | 0 |
+| talk-3/tangent | pass | pass | pass | pass | pass | 0 |
+| talk-3/skip | pass | pass | pass | pass | pass | 0 |
+| talk-3/slow | pass | pass | pass | pass | pass | 0 |
+| talk-3/reorder | pass | pass | pass | pass | pass | 0 |
+| talk-4/tangent | pass | pass | pass | pass | pass | 0 |
+| talk-4/skip | pass | pass | pass | pass | pass | 0 |
+| talk-4/slow | pass | pass | pass | pass | pass | 0 |
+| talk-4/reorder | pass | pass | pass | pass | pass | 0 |
+| talk-5/tangent | pass | pass | pass | pass | pass | 0 |
+| talk-5/skip | pass | pass | pass | pass | pass | 0 |
+| talk-5/slow | pass | pass | pass | pass | pass | 0 |
+| talk-5/reorder | pass | pass | pass | pass | pass | 0 |
 
-| Scenario | Budget | Must-say | Said | Bridge | Sentence | Drop | ms | tok/s | Served model |
-| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |
-| talk-1/tangent | pass | pass | pass | pass | pass | pass | 7718 | 880.4 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-1/skip | pass | pass | pass | pass | pass | pass | 13886 | 234.7 | `glm-5p3` |
-| talk-1/slow | pass | pass | pass | pass | pass | pass | 32566 | 276.5 | `glm-5p3` |
-| talk-1/reorder | pass | pass | pass | pass | pass | pass | 15574 | 133.1 | `glm-5p3` |
-| talk-2/tangent | pass | pass | pass | pass | pass | pass | 21094 | 230 | `glm-5p3` |
-| talk-2/skip | pass | pass | pass | pass | pass | pass | 7276 | 853.4 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-2/slow | pass | pass | pass | pass | pass | pass | 36540 | 122.3 | `glm-5p3` |
-| talk-2/reorder | pass | pass | pass | pass | pass | pass | 22109 | 321.2 | `deepseek-v4p1-flash-1017` |
-| talk-3/tangent | pass | pass | pass | pass | pass | pass | 7010 | 810.8 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-3/skip | pass | pass | pass | pass | pass | pass | 6347 | 874 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-3/slow | pass | pass | pass | pass | pass | pass | 25729 | 477.4 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-3/reorder | pass | pass | pass | pass | pass | pass | 5249 | 789.5 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-4/tangent | pass | pass | pass | pass | pass | pass | 11164 | 502.7 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-4/skip | pass | pass | pass | pass | pass | pass | 11214 | 540.5 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-4/slow | pass | pass | pass | pass | pass | pass | 10260 | 973.4 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-4/reorder | pass | pass | pass | pass | pass | pass | 16447 | 205 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-5/tangent | pass | pass | pass | pass | pass | pass | 8735 | 582.7 | `glm-5p3` |
-| talk-5/skip | pass | pass | pass | pass | pass | pass | 6994 | 759.7 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-5/slow | pass | pass | pass | pass | pass | pass | 16646 | 566.4 | `deepseek-v4p1-flash-1017-ultrafast` |
-| talk-5/reorder | pass | pass | pass | pass | pass | pass | 15473 | 325.6 | `glm-5p3` |
+All 20 scenarios pass every check. Time to a scheduled plan is 0 ms because
+scheduling is code; the benchmark does not exercise the bridge call, which
+needs a key.
 
 ## Known limits
 
-- **Latency is the model, not the app.** The scheduler call is small, but
-  `auto` sometimes lands on a 20-35 s route. Setting `FIREWORKS_MODEL` in
-  `.env` pins a faster one.
-- **Speech-to-text is the floor on accuracy.** The page records the microphone
-  in rolling 6-second windows and sends each to `/transcribe`, which forwards
-  to Whisper on Fireworks (`FIREWORKS_ASR_MODEL`, default `whisper-v3`).
-  Windows are deduplicated by overlap, but a misheard word still shows up as a
-  missed word; the tracker cannot tell the two apart.
-- **The model chooses order and drops only.** It never writes words, so it
-  cannot invent facts — but it also cannot shorten or paraphrase a point to fit
-  the clock; it drops optional points instead, and never a must-say point.
-- **The repair path is covered by unit tests only.** Live traffic in the
-  benchmark never failed a check.
+- **Speech recognition sets the ceiling.** Chrome's recognizer is used by
+  default; Whisper is available but adds a Fireworks call per window and a
+  second or two of lag. A misheard word still shows up as a missed word.
+- **The model writes only the bridge.** It cannot rewrite content, so a point
+  that is too long for the clock is dropped, never shortened.
+- **A bridge can be rejected.** Numbers and names not present in the script or
+  the speech fail verification, and the page shows why.
+- **The server holds your key** and binds to 127.0.0.1; do not expose it beyond
+  your machine. `/plan` forwards any prompt it is given.
 - **Placeholder fixtures.** The five talks are written for the benchmark and
-  marked PLACEHOLDER in their titles; the numbers describe those scripts.
-- **Desktop Chrome only.** Speech input uses `webkitSpeechRecognition`, English
-  only.
-- **Pace measurement is crude**: spoken words over elapsed time, updated every
-  second and on every final word; a long pause looks like a slow speaker.
-- **Frozen lines are re-chosen on every accepted schedule** (the first two
-  planned points). There is no history or scrollback.
+  marked PLACEHOLDER in their titles.
 - **No persistence.** Reloading the page loses the talk; there are no accounts,
   no recording, and no mobile support.
 
