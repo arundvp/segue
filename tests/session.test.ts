@@ -125,6 +125,43 @@ describe('Session', () => {
     expect(calls).toBe(1);
   });
 
+  it('records tangents in the spoken history', async () => {
+    const session = new Session(points, 60, ['voice'], {
+      planFn: async () => outcome([], true),
+      offScriptDelayMs: 0,
+      cooldownMs: 0,
+    });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz', 'outro.']);
+    await flush();
+    expect(session.state.ledger.spoken.join(' ')).toContain('zz');
+  });
+
+  it('does not ask for a rewrite once the budget is gone', async () => {
+    let calls = 0;
+    const session = new Session(points, 0, ['voice'], {
+      planFn: async () => {
+        calls += 1;
+        return outcome([]);
+      },
+      offScriptDelayMs: 0,
+      cooldownMs: 0,
+    });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    expect(calls).toBe(0);
+  });
+
+  it('explains why the current plan was kept', async () => {
+    const session = new Session(points, 60, ['voice'], {
+      planFn: async () => outcome([], true),
+      offScriptDelayMs: 0,
+      cooldownMs: 0,
+    });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    expect(session.state.keptReason).toContain('kept');
+  });
+
   it('surfaces planner errors', async () => {
     const session = new Session(points, 60, ['voice'], {
       planFn: async () => {

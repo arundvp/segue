@@ -3,6 +3,7 @@ import {
   createLedger,
   markSaid,
   markSpoken,
+  wordBudget,
   setFrozenLines,
   setPace,
   setState,
@@ -55,6 +56,7 @@ export class Session {
   private rewriteMs = 0;
   private rewriting = false;
   private error = '';
+  private keptReason = '';
   private spokenWords = 0;
   private generation = 0;
   private offSince: number | null = null;
@@ -74,9 +76,9 @@ export class Session {
   }
 
   get state(): SessionState {
-    const { ledger, frozen, model, rewriteMs, rewriting, error } = this;
+    const { ledger, frozen, model, rewriteMs, rewriting, error, keptReason } = this;
     return {
-      ledger, frozen, model, rewriteMs, rewriting, error,
+      ledger, frozen, model, rewriteMs, rewriting, error, keptReason,
       planned: plannedForDisplay(this.planLines),
       chips: chipsFor(ledger, this.planLines),
     };
@@ -92,21 +94,17 @@ export class Session {
     for (const raw of words) {
       const stateBefore = this.ledger.state;
       this.spokenWords += 1;
+      this.pushSentenceWord(raw);
       const heard = alignWord(this.align, raw, this.script);
       this.align = heard.state;
       const matched = heard.position > 0 ? this.script[heard.position - 1] : undefined;
       if (matched && this.lastIndex.get(matched.pointId) === heard.position - 1) {
         this.ledger = markSaid(this.ledger, matched.pointId);
       }
-      if (heard.event === 'SKIPPED') {
-        this.ledger = setState(this.ledger, 'SKIPPED');
-      } else if (heard.event === 'OFF_SCRIPT') {
-        this.ledger = setState(this.ledger, 'OFF_SCRIPT');
-      } else if (heard.event === 'ON_SCRIPT') {
-        if (this.ledger.state !== 'ON_SCRIPT') {
-          this.ledger = setState(this.ledger, 'ON_SCRIPT');
-        }
-        this.pushSentenceWord(raw);
+      if (heard.event !== 'ON_SCRIPT') {
+        this.ledger = setState(this.ledger, heard.event);
+      } else if (this.ledger.state !== 'ON_SCRIPT') {
+        this.ledger = setState(this.ledger, 'ON_SCRIPT');
       }
       if (this.ledger.state !== stateBefore) {
         const off = this.ledger.state !== 'ON_SCRIPT';
@@ -138,6 +136,9 @@ export class Session {
   }
 
   private maybeRewrite(): void {
+    if (wordBudget(this.ledger) <= 0) {
+      return;
+    }
     const now = this.nowMs();
     const delay = this.deps.offScriptDelayMs ?? OFF_SCRIPT_DELAY_MS;
     const cooldown = this.deps.cooldownMs ?? COOLDOWN_MS;
@@ -168,15 +169,10 @@ export class Session {
     const started = this.nowMs();
 
     try {
-      const outcome = await (this.deps.planFn ?? plan)({
-        ledger: this.ledger,
-        voiceSample: this.voice,
-        currentPlan: this.planLines,
-        planUrl: '/plan',
-        signal: controller.signal,
-      });
+      const outcome = await (this.deps.planFn ?? plan)({ ledger: this.ledger, voiceSample: this.voice, currentPlan: this.planLines, planUrl: '/plan', signal: controller.signal });
       if (generation !== this.generation) return;
       if (!outcome.kept) this.apply(outcome.lines);
+      this.keptReason = outcome.kept ? (outcome.failure ?? 'kept current plan') : '';
       this.model = outcome.replies.at(-1)?.model ?? '';
       this.rewriteMs = Math.round(this.nowMs() - started);
     } catch (error) {

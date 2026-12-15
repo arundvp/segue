@@ -85,9 +85,15 @@ export function startUi(): void {
       return;
     }
     const state = session.state;
-    clock.textContent = formatClock(state.ledger.targetSec - state.ledger.elapsedSec);
-    status.textContent = state.ledger.state + (state.rewriting ? ' · rewriting' : '');
-    served.textContent = state.model ? state.model + ' · ' + state.rewriteMs + ' ms' : '';
+    const remaining = state.ledger.targetSec - state.ledger.elapsedSec;
+    clock.textContent = formatClock(remaining);
+    status.textContent =
+      (remaining <= 0 ? 'TIME UP · ' : '') +
+      state.ledger.state +
+      (state.rewriting ? ' · rewriting' : '');
+    served.textContent = state.model
+      ? state.model + ' · ' + state.rewriteMs + ' ms' + (state.keptReason ? ' · ' + state.keptReason : '')
+      : '';
     error.textContent = state.error;
     fill(spokenZone, state.ledger.spoken);
     fill(frozenZone, state.frozen);

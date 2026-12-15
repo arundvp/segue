@@ -3,6 +3,18 @@ import type { Point } from './ledger.ts';
 export const WINDOW = 40;
 export const UNMATCHED_LIMIT = 6;
 
+// Common words match almost anywhere, so they may confirm progress inside the
+// current point but must never move the speaker across a point boundary.
+const STOPWORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'so', 'of', 'to', 'in', 'on', 'at',
+  'for', 'with', 'by', 'from', 'we', 'you', 'i', 'it', 'they', 'he', 'she',
+  'is', 'are', 'was', 'were', 'be', 'been', 'being', 'that', 'this', 'these',
+  'those', 'our', 'your', 'my', 'their', 'his', 'her', 'its', 'as', 'not',
+  'no', 'yes', 'do', 'does', 'did', 'have', 'has', 'had', 'will', 'would',
+  'can', 'could', 'should', 'may', 'might', 'than', 'then', 'there', 'here',
+  'if', 'when', 'what', 'which', 'who', 'how',
+]);
+
 export interface ScriptWord {
   word: string;
   pointId: string;
@@ -56,12 +68,17 @@ export function alignWord(
   }
 
   const windowEnd = Math.min(script.length, state.position + WINDOW);
+  const here = script[state.position]?.pointId;
   let found = -1;
   for (let i = state.position; i < windowEnd; i++) {
-    if (normalize(script[i].word) === word) {
-      found = i;
-      break;
+    if (normalize(script[i].word) !== word) {
+      continue;
     }
+    if (STOPWORDS.has(word) && script[i].pointId !== here) {
+      continue;
+    }
+    found = i;
+    break;
   }
 
   if (found === -1) {
@@ -76,7 +93,6 @@ export function alignWord(
 
   const position = found + 1;
   const next: AlignState = { position, unmatched: 0 };
-  const here = script[state.position]?.pointId;
   const there = script[found].pointId;
 
   if (here !== undefined && here !== there) {

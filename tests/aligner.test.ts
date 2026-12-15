@@ -147,6 +147,31 @@ describe('skip detection', () => {
     expect(last.state.position).toBe(7);
   });
 
+  it('does not treat a common word in a later point as a skip', () => {
+    const s = buildScript(
+      createLedger(
+        [
+          { id: 'p1', text: 'alpha beta', must: true },
+          { id: 'p2', text: 'the gamma', must: false },
+        ],
+        600,
+      ).points,
+    );
+    const last = alignWord(initialAlignState(), 'the', s);
+    expect(last.event).toBe('ON_SCRIPT');
+    expect(last.state.position).toBe(0);
+    expect(last.state.unmatched).toBe(1);
+  });
+
+  it('still matches a common word inside the current point', () => {
+    const s = buildScript(
+      createLedger([{ id: 'p1', text: 'alpha the beta', must: true }], 600).points,
+    );
+    const last = alignWord(initialAlignState(), 'the', s);
+    expect(last.event).toBe('ON_SCRIPT');
+    expect(last.state.position).toBe(2);
+  });
+
   it('stays on script for words inside the current point', () => {
     const s = script();
     const last = alignWord(initialAlignState(), 'beta', s);
