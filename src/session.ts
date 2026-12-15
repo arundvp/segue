@@ -43,7 +43,6 @@ export class Session {
   private baseline: Ledger;
   private align: AlignState = initialAlignState();
   private script: ScriptWord[];
-  private lastIndex = new Map<string, number>();
   private buffer: string[] = [];
   private order: string[] = [];
   private frozen: string[] = [];
@@ -67,7 +66,6 @@ export class Session {
     this.ledger = createLedger(points, targetSec);
     this.baseline = this.ledger;
     this.script = buildScript(this.ledger.points);
-    this.script.forEach((word, index) => this.lastIndex.set(word.pointId, index));
   }
 
   get state(): SessionState {
@@ -93,10 +91,6 @@ export class Session {
       const heard = alignWord(this.align, raw, this.script);
       this.align = heard.state;
       if (heard.missed.length > 0) this.missed = [...this.missed, ...heard.missed].slice(-100);
-      const matched = heard.position > 0 ? this.script[heard.position - 1] : undefined;
-      if (matched && this.lastIndex.get(matched.pointId) === heard.position - 1) {
-        this.ledger = markSaid(this.ledger, matched.pointId);
-      }
       if (heard.event !== 'ON_SCRIPT') {
         this.ledger = setState(this.ledger, heard.event);
       } else if (this.ledger.state !== 'ON_SCRIPT') {
@@ -107,8 +101,17 @@ export class Session {
         this.offSince = off ? (this.offSince ?? this.nowMs()) : null;
       }
     }
+    this.markCompleted();
     this.measure();
     this.maybeRewrite();
+  }
+
+  private markCompleted(): void {
+    for (const point of pendingPoints(this.ledger)) {
+      const indices = this.script.flatMap((w, i) => (w.pointId === point.id ? [i] : []));
+      const hits = indices.filter((i) => this.align.matched.includes(i)).length;
+      if (indices.length > 0 && hits / indices.length >= 0.7) this.ledger = markSaid(this.ledger, point.id);
+    }
   }
 
   stop(): void {
@@ -116,9 +119,7 @@ export class Session {
   }
 
   private measure(): void {
-    if (this.spokenWords < MIN_WORDS_FOR_PACE || this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE) {
-      return;
-    }
+    if (this.spokenWords < MIN_WORDS_FOR_PACE || this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE) return;
     const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;
     this.ledger = setPace(this.ledger, Math.min(MAX_PACE, Math.max(MIN_PACE, pace)));
   }
@@ -141,9 +142,7 @@ export class Session {
     const sustained = this.offSince !== null && now - this.offSince >= delay;
     const drift =
       this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
-    if ((!sustained && !drift) || now - this.lastRewriteAt < cooldown) {
-      return;
-    }
+    if ((!sustained && !drift) || now - this.lastRewriteAt < cooldown) return;
     // One rewrite per episode, with the drift baseline moved to now.
     this.offSince = null;
     this.lastRewriteAt = now;
@@ -176,9 +175,7 @@ export class Session {
       this.model = outcome.replies.at(-1)?.model ?? '';
       this.rewriteMs = Math.round(this.nowMs() - started);
     } catch (error) {
-      if (generation === this.generation && !controller.signal.aborted) {
-        this.error = error instanceof Error ? error.message : String(error);
-      }
+      if (generation === this.generation && !controller.signal.aborted) this.error = error instanceof Error ? error.message : String(error);
     } finally {
       if (generation === this.generation) this.rewriting = false;
     }

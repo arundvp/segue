@@ -78,7 +78,7 @@ describe('on-script matching', () => {
 
   it('ignores case and punctuation', () => {
     const messy = one('Open, with the number.');
-    const { state, last } = speak(initialAlignState(), ['OPEN', 'with', 'NUMBER'], messy);
+    const { state, last } = speak(initialAlignState(), ['OPEN', 'with', 'the', 'NUMBER'], messy);
     expect(last.event).toBe('ON_SCRIPT');
     expect(state.position).toBe(4);
   });
@@ -152,10 +152,29 @@ describe('skip detection', () => {
   it('names every point jumped over when a later point is said early', () => {
     const s = script();
     const atP2 = speak(initialAlignState(), ['alpha', 'beta'], s).state;
-    const last = alignWord(atP2, 'omega', s);
+    const first = alignWord(atP2, 'omega', s);
+    expect(first.event).toBe('ON_SCRIPT');
+    expect(first.state.position).toBe(2);
+    const last = alignWord(first.state, 'sigma', s);
     expect(last.event).toBe('SKIPPED');
     expect(last.skipped).toEqual(['p2', 'p3']);
-    expect(last.state.position).toBe(7);
+    expect(last.state.position).toBe(8);
+  });
+
+  it('does not skip on scattered matches from a stray word', () => {
+    const s = buildScript(
+      createLedger(
+        [
+          { id: 'p1', text: 'Last quarter we cut onboarding from nine days to two', must: true },
+          { id: 'p2', text: 'Then we found three forms that asked the same question twice', must: false },
+        ],
+        600,
+      ).points,
+    );
+    const { state, last } = speak(initialAlignState(), ['Last', 'quarter', 'forms'], s);
+    expect(last.event).toBe('ON_SCRIPT');
+    expect(state.position).toBe(2);
+    expect(last.skipped).toEqual([]);
   });
 
   it('does not treat a common word in a later point as a skip', () => {
@@ -182,8 +201,8 @@ describe('skip detection', () => {
 
   it('reports the exact words skipped inside a point', () => {
     const s = one('alpha beta gamma delta');
-    const { last } = speak(initialAlignState(), ['alpha', 'delta'], s);
-    expect(last.missed).toEqual(['beta', 'gamma']);
+    const { last } = speak(initialAlignState(), ['alpha', 'gamma', 'delta'], s);
+    expect(last.missed).toEqual(['beta']);
     expect(last.event).toBe('ON_SCRIPT');
   });
 });

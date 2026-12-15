@@ -5,7 +5,7 @@ import type { PlannerInput, PlanOutcome } from '../src/planner';
 const points = [
   { id: 'p1', text: 'alpha beta', must: true },
   { id: 'p2', text: 'gamma delta', must: false },
-  { id: 'p3', text: 'epsilon zeta', must: true },
+  { id: 'p3', text: 'epsilon omega', must: true },
   { id: 'p4', text: 'eta theta', must: true },
 ];
 
@@ -38,12 +38,12 @@ describe('Session', () => {
     session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
     await flush();
     const state = session.state;
-    expect(state.frozen).toEqual(['gamma delta', 'epsilon zeta']);
+    expect(state.frozen).toEqual(['gamma delta', 'epsilon omega']);
     expect(state.planned).toEqual([{ id: 'p4', text: 'eta theta' }]);
     expect(state.model).toBe('test-model');
     expect(state.rewriting).toBe(false);
     expect(state.ledger.state).toBe('ON_SCRIPT');
-    expect(state.ledger.frozenLines).toEqual(['gamma delta', 'epsilon zeta']);
+    expect(state.ledger.frozenLines).toEqual(['gamma delta', 'epsilon omega']);
   });
 
   it('cancels an in-flight rewrite when a newer trigger fires', async () => {
@@ -63,11 +63,11 @@ describe('Session', () => {
 
     pending[1].resolve(outcome(['p3']));
     await flush();
-    expect(session.state.frozen).toEqual(['epsilon zeta']);
+    expect(session.state.frozen).toEqual(['epsilon omega']);
 
     pending[0].resolve(outcome(['p2']));
     await flush();
-    expect(session.state.frozen).toEqual(['epsilon zeta']);
+    expect(session.state.frozen).toEqual(['epsilon omega']);
   });
 
   it('keeps the current plan when the planner says kept', async () => {
@@ -137,13 +137,29 @@ describe('Session', () => {
     expect(calls).toBe(0);
   });
 
+  it('marks a point said at seventy percent of its words', () => {
+    const talk = [
+      { id: 'p1', text: 'one two three four five six seven eight nine ten', must: true },
+    ];
+    const session = new Session(talk, 600);
+    session.hear(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'qqq', 'qqq', 'qqq']);
+    expect(session.state.ledger.points[0].status).toBe('said');
+  });
+
+  it('marks the point said when days is heard as daze', () => {
+    const talk = [{ id: 'p1', text: 'nine days to two', must: true }];
+    const session = new Session(talk, 600);
+    session.hear(['nine', 'daze', 'to', 'two']);
+    expect(session.state.ledger.points[0].status).toBe('said');
+  });
+
   it('collects missed script words', () => {
     const session = new Session(points, 60, {
       planFn: async () => outcome([], true),
       offScriptDelayMs: 0,
       cooldownMs: 0,
     });
-    session.hear(['alpha', 'epsilon']);
+    session.hear(['alpha', 'epsilon', 'omega']);
     expect(session.state.missed).toContain('beta');
   });
 

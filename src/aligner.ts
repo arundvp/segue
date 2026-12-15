@@ -26,6 +26,7 @@ export interface AlignState {
   position: number;
   unmatched: number;
   recent: Array<number | null>;
+  matched: number[];
 }
 
 export type AlignEvent = 'ON_SCRIPT' | 'OFF_SCRIPT' | 'SKIPPED';
@@ -39,7 +40,7 @@ export interface AlignOutcome {
 }
 
 export function initialAlignState(): AlignState {
-  return { position: 0, unmatched: 0, recent: [] };
+  return { position: 0, unmatched: 0, recent: [], matched: [] };
 }
 
 export function buildScript(points: Point[]): ScriptWord[] {
@@ -74,6 +75,10 @@ export function editDistance(a: string, b: string): number {
   return previous[b.length];
 }
 
+export function isCommon(word: string): boolean {
+  return STOPWORDS.has(normalize(word));
+}
+
 export function fuzzyMatch(heard: string, scriptWord: string): boolean {
   const a = normalize(heard);
   const b = normalize(scriptWord);
@@ -102,14 +107,20 @@ export function alignWord(
 
   const windowEnd = Math.min(script.length, state.position + WINDOW);
   const here = script[state.position]?.pointId;
+  const allowed = (i: number): boolean => !STOPWORDS.has(word) || script[i].pointId === here;
   let found = -1;
   for (let i = state.position; i < windowEnd; i += 1) {
-    if (STOPWORDS.has(word) && script[i].pointId !== here) {
-      continue;
-    }
-    if (fuzzyMatch(word, script[i].word)) {
+    if (allowed(i) && normalize(script[i].word) === word) {
       found = i;
       break;
+    }
+  }
+  if (found === -1) {
+    for (let i = state.position; i < windowEnd; i += 1) {
+      if (allowed(i) && fuzzyMatch(word, script[i].word)) {
+        found = i;
+        break;
+      }
     }
   }
 
@@ -117,7 +128,7 @@ export function alignWord(
     const unmatched = state.unmatched + 1;
     const recent = [...state.recent, null].slice(-CONFIRMATION_WINDOW);
     return {
-      state: { position: state.position, unmatched, recent },
+      state: { position: state.position, unmatched, recent, matched: state.matched },
       event: unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT',
       position: state.position,
       skipped: [],
@@ -126,10 +137,13 @@ export function alignWord(
   }
 
   const recent = [...state.recent, found].slice(-CONFIRMATION_WINDOW);
+  const matched = state.matched.includes(found) ? state.matched : [...state.matched, found].sort((a, b) => a - b);
   const hits = recent.filter((index): index is number => index !== null);
-  if (hits.length < CONFIRMATIONS) {
+  const lastTwo = hits.slice(-2);
+  const inOrder = lastTwo.length === CONFIRMATIONS && lastTwo[1] === lastTwo[0] + 1;
+  if (!inOrder) {
     return {
-      state: { position: state.position, unmatched: 0, recent },
+      state: { position: state.position, unmatched: 0, recent, matched },
       event: 'ON_SCRIPT',
       position: state.position,
       skipped: [],
@@ -139,16 +153,16 @@ export function alignWord(
 
   const last = hits[hits.length - 1];
   const position = last + 1;
-  const matched = new Set(hits);
+  const matchedSet = new Set(matched);
   const missed: string[] = [];
   for (let i = state.position; i < position - 1; i += 1) {
-    if (!matched.has(i)) {
+    if (!matchedSet.has(i)) {
       missed.push(script[i].word);
     }
   }
 
   const there = script[last].pointId;
-  const next: AlignState = { position, unmatched: 0, recent: [last] };
+  const next: AlignState = { position, unmatched: 0, recent: [last], matched };
 
   if (here !== undefined && there !== here) {
     const skipped: string[] = [];
