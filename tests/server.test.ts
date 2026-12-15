@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import { createApp, type AppOptions } from '../server/index';
+
+function sse(chunks: string[]): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+      controller.close();
+    },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+}
+
+const okStream = () =>
+  sse([
+    'data: {"model":"auto-2026-12","choices":[{"delta":{"content":"Hello"}}]}\n',
+    '\ndata: {"choices":[{"delta":{"content":" wor',
+    'ld"}}]}\n\ndata: {"choices":[{"delta":{}}],"usage":{"completion_tokens":7}}\n',
+    '\ndata: [DONE]\n\n',
+  ]);
+
+async function withServer(
+  options: AppOptions,
+  run: (base: string) => Promise<void>,
+): Promise<void> {
+  const server = createApp(options).listen(0);
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  try {
+    await run('http://127.0.0.1:' + port);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+const post = (base: string, body: unknown) =>
+  fetch(base + '/plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('POST /plan', () => {
+  it('forwards the prompt to the Fireworks chat endpoint', async () => {
+    let seenUrl = '';
+    let seenInit: RequestInit | undefined;
+    const fake: typeof fetch = async (input, init) => {
+      seenUrl = String(input);
+      seenInit = init;
+      return okStream();
+    };
+
+    await withServer({ apiKey: 'test-key', fetchImpl: fake, log: () => {} }, async (base) => {
+      const res = await post(base, { prompt: 'say hi' });
+      expect(res.status).toBe(200);
+    });
+
+    expect(seenUrl).toBe('https://api.fireworks.ai/inference/v1/chat/completions');
+    const headers = seenInit?.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer test-key');
+    expect(headers['Content-Type']).toBe('application/json');
+    const sent = JSON.parse(String(seenInit?.body));
+    expect(sent.model).toBe('auto');
+    expect(sent.stream).toBe(true);
+    expect(sent.messages).toEqual([{ role: 'user', content: 'say hi' }]);
+  });
+
+  it('assembles streamed text across chunk boundaries', async () => {
+    const fake: typeof fetch = async () => okStream();
+    await withServer({ apiKey: 'k', fetchImpl: fake, log: () => {} }, async (base) => {
+      const body = await (await post(base, { prompt: 'p' })).json();
+      expect(body.text).toBe('Hello world');
+      expect(body.model).toBe('auto-2026-12');
+      expect(body.outputTokens).toBe(7);
+      expect(body.ttftMs).toBeGreaterThanOrEqual(0);
+      expect(body.totalMs).toBeGreaterThanOrEqual(body.ttftMs);
+    });
+  });
+
+  it('logs model, time to first token, total time and output tokens', async () => {
+    const lines: string[] = [];
+    const fake: typeof fetch = async () => okStream();
+    await withServer(
+      { apiKey: 'k', fetchImpl: fake, log: (line) => lines.push(line) },
+      async (base) => {
+        await post(base, { prompt: 'p' });
+      },
+    );
+    expect(lines).toHaveLength(1);
+    const logged = JSON.parse(lines[0]);
+    expect(logged.model).toBe('auto-2026-12');
+    expect(typeof logged.ttftMs).toBe('number');
+    expect(typeof logged.totalMs).toBe('number');
+    expect(logged.outputTokens).toBe(7);
+  });
+
+  it('answers 400 without a prompt', async () => {
+    await withServer({ apiKey: 'k', log: () => {} }, async (base) => {
+      const res = await post(base, {});
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/prompt/);
+    });
+  });
+
+  it('answers 500 when the key is missing', async () => {
+    vi.stubEnv('FIREWORKS_API_KEY', '');
+    await withServer({ log: () => {} }, async (base) => {
+      const res = await post(base, { prompt: 'p' });
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toMatch(/FIREWORKS_API_KEY/);
+    });
+  });
+
+  it('answers 502 with the upstream error text', async () => {
+    const fake: typeof fetch = async () =>
+      new Response('boom', { status: 500, statusText: 'Server Error' });
+    await withServer({ apiKey: 'k', fetchImpl: fake, log: () => {} }, async (base) => {
+      const res = await post(base, { prompt: 'p' });
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body.error).toContain('500');
+      expect(body.error).toContain('boom');
+    });
+  });
+});
