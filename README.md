@@ -58,9 +58,10 @@ Time from trigger to verified rewrite ranged from 5.2 s to 36.5 s, median 12.6 s
 ## Known limits
 
 - **Latency is the main risk.** The benchmark's slowest rewrite took
-  36.5 s; a speaker talks through several sentences in that time. The
-  verifier keeps a late answer from corrupting the plan, but it cannot make the
-  speaker wait.
+  36.5 s; a speaker talks through several sentences in that time. The verifier
+  keeps a late answer from corrupting the plan, but it cannot make the speaker
+  wait. `auto` sometimes lands on a 20-35 s route; setting `FIREWORKS_MODEL` in
+  `.env` pins a faster one.
 - **Tokens per second is not words per second.** `auto` routed calls across
   `deepseek-v4p1-flash-1017-ultrafast`, `glm-5p3`, `deepseek-v4p1-flash-1017`. The routed DeepSeek models emit reasoning tokens that never
   appear in the plan, so `outputTokens` (and the tok/s column) counts those:
@@ -72,6 +73,10 @@ Time from trigger to verified rewrite ranged from 5.2 s to 36.5 s, median 12.6 s
 - **Placeholder fixtures.** The five talks are written for the benchmark and
   marked PLACEHOLDER in their titles; the numbers describe those scripts, not
   your own.
+- **After the target time the budget is zero**, so no rewrite can pass and the
+  page shows `TIME UP`; the last good plan stays on screen.
+- **Common words are ignored across point boundaries** when aligning, so "the"
+  or "we" cannot fake a skip; inside a point they still count as progress.
 - **Desktop Chrome only.** Speech input uses `webkitSpeechRecognition`, English
   only. Only final results are used, so alignment lags the speaker by a phrase.
 - **Pace measurement is crude**: spoken words over elapsed time, updated every
