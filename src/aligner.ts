@@ -2,6 +2,8 @@ import type { Point } from './ledger.ts';
 
 export const WINDOW = 40;
 export const UNMATCHED_LIMIT = 6;
+export const CONFIRMATIONS = 2;
+export const CONFIRMATION_WINDOW = 3;
 
 // Common words match almost anywhere, so they may confirm progress inside the
 // current point but must never move the speaker across a point boundary.
@@ -23,6 +25,7 @@ export interface ScriptWord {
 export interface AlignState {
   position: number;
   unmatched: number;
+  recent: Array<number | null>;
 }
 
 export type AlignEvent = 'ON_SCRIPT' | 'OFF_SCRIPT' | 'SKIPPED';
@@ -36,7 +39,7 @@ export interface AlignOutcome {
 }
 
 export function initialAlignState(): AlignState {
-  return { position: 0, unmatched: 0 };
+  return { position: 0, unmatched: 0, recent: [] };
 }
 
 export function buildScript(points: Point[]): ScriptWord[] {
@@ -58,6 +61,35 @@ function normalize(word: string): string {
   return word.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+export function editDistance(a: string, b: string): number {
+  const previous: number[] = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current: number[] = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current.push(Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost));
+    }
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[b.length];
+}
+
+export function fuzzyMatch(heard: string, scriptWord: string): boolean {
+  const a = normalize(heard);
+  const b = normalize(scriptWord);
+  if (a === '' || b === '') {
+    return false;
+  }
+  if (a === b) {
+    return true;
+  }
+  const limit = Math.max(a.length, b.length) <= 5 ? 1 : 2;
+  if (Math.abs(a.length - b.length) > limit) {
+    return false;
+  }
+  return editDistance(a, b) <= limit;
+}
+
 export function alignWord(
   state: AlignState,
   incoming: string,
@@ -71,21 +103,21 @@ export function alignWord(
   const windowEnd = Math.min(script.length, state.position + WINDOW);
   const here = script[state.position]?.pointId;
   let found = -1;
-  for (let i = state.position; i < windowEnd; i++) {
-    if (normalize(script[i].word) !== word) {
-      continue;
-    }
+  for (let i = state.position; i < windowEnd; i += 1) {
     if (STOPWORDS.has(word) && script[i].pointId !== here) {
       continue;
     }
-    found = i;
-    break;
+    if (fuzzyMatch(word, script[i].word)) {
+      found = i;
+      break;
+    }
   }
 
   if (found === -1) {
     const unmatched = state.unmatched + 1;
+    const recent = [...state.recent, null].slice(-CONFIRMATION_WINDOW);
     return {
-      state: { position: state.position, unmatched },
+      state: { position: state.position, unmatched, recent },
       event: unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT',
       position: state.position,
       skipped: [],
@@ -93,14 +125,34 @@ export function alignWord(
     };
   }
 
-  const position = found + 1;
-  const next: AlignState = { position, unmatched: 0 };
-  const there = script[found].pointId;
-  const missed = script.slice(state.position, found).map((word) => word.word);
+  const recent = [...state.recent, found].slice(-CONFIRMATION_WINDOW);
+  const hits = recent.filter((index): index is number => index !== null);
+  if (hits.length < CONFIRMATIONS) {
+    return {
+      state: { position: state.position, unmatched: 0, recent },
+      event: 'ON_SCRIPT',
+      position: state.position,
+      skipped: [],
+      missed: [],
+    };
+  }
 
-  if (here !== undefined && here !== there) {
+  const last = hits[hits.length - 1];
+  const position = last + 1;
+  const matched = new Set(hits);
+  const missed: string[] = [];
+  for (let i = state.position; i < position - 1; i += 1) {
+    if (!matched.has(i)) {
+      missed.push(script[i].word);
+    }
+  }
+
+  const there = script[last].pointId;
+  const next: AlignState = { position, unmatched: 0, recent: [last] };
+
+  if (here !== undefined && there !== here) {
     const skipped: string[] = [];
-    for (let i = state.position; i < found; i++) {
+    for (let i = state.position; i < last; i += 1) {
       const id = script[i].pointId;
       if (id !== there && !skipped.includes(id)) {
         skipped.push(id);

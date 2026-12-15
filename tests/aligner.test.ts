@@ -14,10 +14,13 @@ const input: PointInput[] = [
   { id: 'p1', text: 'alpha beta', must: true },
   { id: 'p2', text: 'gamma delta', must: false },
   { id: 'p3', text: 'epsilon zeta', must: true },
-  { id: 'p4', text: 'eta theta', must: false },
+  { id: 'p4', text: 'omega sigma', must: false },
 ];
 
 const script = (): ScriptWord[] => buildScript(createLedger(input, 600).points);
+
+const one = (text: string): ScriptWord[] =>
+  buildScript(createLedger([{ id: 'p1', text, must: true }], 600).points);
 
 function speak(state: AlignState, words: string[], s: ScriptWord[]) {
   let current = state;
@@ -32,7 +35,7 @@ function speak(state: AlignState, words: string[], s: ScriptWord[]) {
 describe('buildScript', () => {
   it('flattens pending points in order and tags every word with its point id', () => {
     expect(script().map((w) => w.word)).toEqual([
-      'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta',
+      'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'omega', 'sigma',
     ]);
     expect(script().map((w) => w.pointId)).toEqual([
       'p1', 'p1', 'p2', 'p2', 'p3', 'p3', 'p4', 'p4',
@@ -42,7 +45,7 @@ describe('buildScript', () => {
   it('leaves out said and dropped points', () => {
     const ledger = markSaid(createLedger(input, 600), 'p1');
     expect(buildScript(ledger.points).map((w) => w.word)).toEqual([
-      'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta',
+      'gamma', 'delta', 'epsilon', 'zeta', 'omega', 'sigma',
     ]);
   });
 
@@ -58,39 +61,43 @@ describe('buildScript', () => {
 });
 
 describe('on-script matching', () => {
-  it('advances one position per matched word', () => {
-    const { state, last } = speak(initialAlignState(), ['alpha'], script());
-    expect(last.event).toBe('ON_SCRIPT');
-    expect(state.position).toBe(1);
+  it('does not advance on a single match; two of three advance', () => {
+    const s = script();
+    const first = alignWord(initialAlignState(), 'alpha', s);
+    expect(first.event).toBe('ON_SCRIPT');
+    expect(first.state.position).toBe(0);
+    const second = alignWord(first.state, 'beta', s);
+    expect(second.state.position).toBe(2);
+  });
+
+  it('advances even when the middle word of three is a miss', () => {
+    const s = script();
+    const { state } = speak(initialAlignState(), ['alpha', 'zz', 'beta'], s);
+    expect(state.position).toBe(2);
   });
 
   it('ignores case and punctuation', () => {
-    const messy = buildScript(
-      createLedger([{ id: 'p1', text: 'Open, with the number.', must: true }], 600).points,
-    );
+    const messy = one('Open, with the number.');
     const { state, last } = speak(initialAlignState(), ['OPEN', 'with', 'NUMBER'], messy);
     expect(last.event).toBe('ON_SCRIPT');
     expect(state.position).toBe(4);
   });
 
   it('matches inside the next 40 words', () => {
-    const far = createLedger(
-      [{ id: 'p1', text: Array.from({ length: 60 }, (_, i) => 'w' + i).join(' '), must: true }],
-      600,
-    );
-    const s = buildScript(far.points);
-    const { last } = speak(initialAlignState(), ['w' + (WINDOW - 1)], s);
+    const words = Array.from({ length: 40 }, () => 'filler');
+    words[WINDOW - 2] = 'alphabetical';
+    words[WINDOW - 1] = 'consonant';
+    const s = one(words.join(' '));
+    const { last } = speak(initialAlignState(), ['alphabetical', 'consonant'], s);
     expect(last.event).toBe('ON_SCRIPT');
     expect(last.state.position).toBe(WINDOW);
   });
 
   it('does not match beyond the window', () => {
-    const far = createLedger(
-      [{ id: 'p1', text: Array.from({ length: 60 }, (_, i) => 'w' + i).join(' '), must: true }],
-      600,
-    );
-    const s = buildScript(far.points);
-    const { last } = speak(initialAlignState(), ['w' + WINDOW], s);
+    const words = Array.from({ length: 41 }, () => 'filler');
+    words[WINDOW] = 'boundaryword';
+    const s = one(words.join(' '));
+    const { last } = speak(initialAlignState(), ['boundaryword'], s);
     expect(last.state.position).toBe(0);
     expect(last.state.unmatched).toBe(1);
   });
@@ -126,24 +133,28 @@ describe('off-script detection', () => {
 });
 
 describe('skip detection', () => {
-  it('reports SKIPPED when a match lands past the current point', () => {
+  it('reports SKIPPED when two matches land past the current point', () => {
     const s = script();
-    const { state, last } = speak(initialAlignState(), ['gamma'], s);
+    const { state, last } = speak(initialAlignState(), ['gamma', 'delta'], s);
     expect(last.event).toBe('SKIPPED');
-    if (last.event === 'SKIPPED') {
-      expect(last.skipped).toEqual(['p1']);
-    }
-    expect(state.position).toBe(3);
+    expect(last.skipped).toEqual(['p1']);
+    expect(state.position).toBe(4);
+  });
+
+  it('does not skip on a single far match alone', () => {
+    const s = script();
+    const last = alignWord(initialAlignState(), 'gamma', s);
+    expect(last.event).toBe('ON_SCRIPT');
+    expect(last.state.position).toBe(0);
+    expect(last.skipped).toEqual([]);
   });
 
   it('names every point jumped over when a later point is said early', () => {
     const s = script();
-    const atP2 = alignWord(alignWord(initialAlignState(), 'alpha', s).state, 'beta', s).state;
-    const last = alignWord(atP2, 'eta', s);
+    const atP2 = speak(initialAlignState(), ['alpha', 'beta'], s).state;
+    const last = alignWord(atP2, 'omega', s);
     expect(last.event).toBe('SKIPPED');
-    if (last.event === 'SKIPPED') {
-      expect(last.skipped).toEqual(['p2', 'p3']);
-    }
+    expect(last.skipped).toEqual(['p2', 'p3']);
     expect(last.state.position).toBe(7);
   });
 
@@ -164,27 +175,15 @@ describe('skip detection', () => {
   });
 
   it('still matches a common word inside the current point', () => {
-    const s = buildScript(
-      createLedger([{ id: 'p1', text: 'alpha the beta', must: true }], 600).points,
-    );
-    const last = alignWord(initialAlignState(), 'the', s);
-    expect(last.event).toBe('ON_SCRIPT');
-    expect(last.state.position).toBe(2);
+    const s = one('alpha the beta');
+    const { state } = speak(initialAlignState(), ['alpha', 'the'], s);
+    expect(state.position).toBe(2);
   });
 
   it('reports the exact words skipped inside a point', () => {
-    const s = buildScript(
-      createLedger([{ id: 'p1', text: 'alpha beta gamma delta', must: true }], 600).points,
-    );
-    const first = alignWord(initialAlignState(), 'alpha', s);
-    const last = alignWord(first.state, 'delta', s);
+    const s = one('alpha beta gamma delta');
+    const { last } = speak(initialAlignState(), ['alpha', 'delta'], s);
     expect(last.missed).toEqual(['beta', 'gamma']);
-    expect(last.event).toBe('ON_SCRIPT');
-  });
-
-  it('stays on script for words inside the current point', () => {
-    const s = script();
-    const last = alignWord(initialAlignState(), 'beta', s);
     expect(last.event).toBe('ON_SCRIPT');
   });
 });

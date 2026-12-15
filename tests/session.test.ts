@@ -143,7 +143,7 @@ describe('Session', () => {
       offScriptDelayMs: 0,
       cooldownMs: 0,
     });
-    session.hear(['alpha', 'zeta']);
+    session.hear(['alpha', 'epsilon']);
     expect(session.state.missed).toContain('beta');
   });
 
