@@ -84,6 +84,8 @@ export function parsePlan(text: string, ledger: Ledger): ParseResult {
   if (order === null) {
     return { error: 'missing plan line' };
   }
+  const rank = new Map(ledger.points.map((point, index) => [point.id, index]));
+  order.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
   const seen = new Set<string>();
   for (const id of [...order, ...drops]) {
     if (!pending.has(id)) {

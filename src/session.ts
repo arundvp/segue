@@ -3,6 +3,7 @@ import {
   createLedger,
   markSaid,
   markSpoken,
+  pendingPoints,
   wordBudget,
   setFrozenLines,
   setPace,
@@ -166,8 +167,12 @@ export class Session {
     try {
       const outcome = await (this.deps.planFn ?? plan)({ ledger: this.ledger, planUrl: '/plan', signal: controller.signal });
       if (generation !== this.generation) return;
-      if (!outcome.kept) this.apply(outcome.schedule);
-      this.keptReason = outcome.kept ? (outcome.failure ?? 'kept current plan') : '';
+      this.keptReason = '';
+      if (outcome.kept) {
+        this.keptReason = outcome.failure ?? 'kept current plan';
+      } else {
+        this.apply(outcome.schedule);
+      }
       this.model = outcome.replies.at(-1)?.model ?? '';
       this.rewriteMs = Math.round(this.nowMs() - started);
     } catch (error) {
@@ -180,6 +185,10 @@ export class Session {
   }
 
   private apply(schedule: Schedule): void {
+    if (schedule.order.length === 0 && pendingPoints(this.ledger).length > 0) {
+      this.keptReason = 'nothing scheduled';
+      return;
+    }
     this.order = schedule.order;
     this.frozen = this.order
       .slice(0, FROZEN_COUNT)

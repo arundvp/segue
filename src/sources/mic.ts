@@ -6,6 +6,7 @@ export interface RecognitionResult {
 
 export interface RecognitionEvent {
   results: ArrayLike<RecognitionResult>;
+  resultIndex?: number;
 }
 
 export interface RecognitionLike {
@@ -47,7 +48,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor): Mic {
 
     recognition.onresult = (event) => {
       const words: string[] = [];
-      for (let i = 0; i < event.results.length; i += 1) {
+      for (let i = event.resultIndex ?? 0; i < event.results.length; i += 1) {
         const result = event.results[i];
         if (result.isFinal) {
           words.push(...result[0].transcript.split(/\s+/).filter(Boolean));

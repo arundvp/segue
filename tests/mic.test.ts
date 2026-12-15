@@ -54,6 +54,18 @@ describe('startMic', () => {
     expect(onWords).toHaveBeenCalledWith(['hello', 'world']);
   });
 
+  it('emits only the results finalized since the last event', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    const first = finalResult('hello there');
+    r.onresult?.({ results: [first], resultIndex: 0 });
+    r.onresult?.({ results: [first, finalResult('second part')], resultIndex: 1 });
+    expect(onWords).toHaveBeenCalledTimes(2);
+    expect(onWords.mock.calls[0][0]).toEqual(['hello', 'there']);
+    expect(onWords.mock.calls[1][0]).toEqual(['second', 'part']);
+  });
+
   it('restarts when recognition ends', () => {
     startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor);
     FakeRecognition.instances[0].onend?.();

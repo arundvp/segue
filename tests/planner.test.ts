@@ -51,7 +51,13 @@ describe('buildPrompt', () => {
 describe('parsePlan', () => {
   it('parses plan and drop lines, ignoring blanks', () => {
     expect(parsePlan('plan| p3 p1\n\ndrop| p2\n', ledger())).toEqual({
-      schedule: { order: ['p3', 'p1'], drops: ['p2'] },
+      schedule: { order: ['p1', 'p3'], drops: ['p2'] },
+    });
+  });
+
+  it('keeps script order even when the model lists ids backwards', () => {
+    expect(parsePlan('plan| p4 p2', ledger())).toEqual({
+      schedule: { order: ['p2', 'p4'], drops: [] },
     });
   });
 
@@ -73,7 +79,7 @@ describe('plan', () => {
     expect(outcome.kept).toBe(false);
     expect(outcome.repaired).toBe(false);
     expect(outcome.attempts).toBe(1);
-    expect(outcome.schedule.order).toEqual(['p1', 'p3', 'p2', 'p4']);
+    expect(outcome.schedule.order).toEqual(['p1', 'p2', 'p3', 'p4']);
   });
 
   it('makes one repair call naming the failed check, then uses it', async () => {
@@ -85,7 +91,7 @@ describe('plan', () => {
     expect(outcome.repaired).toBe(true);
     expect(outcome.kept).toBe(false);
     expect(outcome.attempts).toBe(2);
-    expect(outcome.schedule.order).toEqual(['p1', 'p3', 'p2']);
+    expect(outcome.schedule.order).toEqual(['p1', 'p2', 'p3']);
   });
 
   it('reports kept when the repair fails too', async () => {

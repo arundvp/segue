@@ -82,6 +82,17 @@ describe('Session', () => {
     expect(session.state.ledger.state).toBe('OFF_SCRIPT');
   });
 
+  it('does not blank the screen for an empty schedule', async () => {
+    const session = new Session(points, 60, {
+      planFn: async () => outcome([], false),
+      offScriptDelayMs: 0,
+      cooldownMs: 0,
+    });
+    session.hear(['alpha', 'beta', 'zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await flush();
+    expect(session.state.keptReason).toBe('nothing scheduled');
+  });
+
   it('explains why the current plan was kept', async () => {
     const session = new Session(points, 60, {
       planFn: async () => outcome([], true),
