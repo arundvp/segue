@@ -23,6 +23,7 @@ export interface SessionState {
   rewriting: boolean;
   error: string;
   keptReason: string;
+  bridge: string;
   missed: string[];
 }
 

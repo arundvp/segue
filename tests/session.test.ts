@@ -40,6 +40,24 @@ describe('Session', () => {
     expect(state.ledger.state).toBe('ON_SCRIPT');
   });
 
+  it('asks for one bridge sentence after drifting off script', async () => {
+    const session = new Session(points, 60, {
+      ...quick,
+      bridgeFn: async () => ({
+        text: 'So the detour brings us back to the plan.',
+        model: 'bridge-model',
+        ttftMs: 4,
+        totalMs: 6,
+        ok: true,
+      }),
+    });
+    session.hear(['alpha', 'beta']);
+    session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.state.bridge).toContain('detour');
+    expect(session.state.model).toBe('bridge-model');
+  });
+
   it('drops optional points from the end when the budget is tight', () => {
     const session = new Session(points, 2, quick);
     session.hear(['alpha', 'beta']);

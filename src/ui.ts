@@ -95,7 +95,7 @@ export function startUi(): void {
     error.textContent = state.error;
     fill(spokenZone, state.ledger.spoken);
     fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
-    fill(frozenZone, state.frozen);
+    fill(frozenZone, state.bridge ? [state.bridge, ...state.frozen] : state.frozen);
     fill(plannedZone, state.planned.map((line) => line.id + ' · ' + line.text));
     renderChips(state);
   };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createLedger, setPace, setState, type PointInput } from '../src/ledger';
-import { schedule, shouldRewrite } from '../src/planner';
+import { vi, afterEach } from 'vitest';
+import { buildBridgePrompt, requestBridge, schedule, shouldRewrite } from '../src/planner';
 
 const input: PointInput[] = [
   { id: 'p1', text: 'Open with the number', must: true },
@@ -34,6 +35,51 @@ describe('schedule', () => {
     const said = { ...ledger, points: ledger.points.map((p) => (p.id === 'p1' ? { ...p, status: 'said' as const } : p)) };
     expect(schedule(said).order).toEqual(['p2', 'p3', 'p4']);
   });
+});
+
+describe('bridge', () => {
+  it('builds a prompt with the spoken lines and the next point', () => {
+    const prompt = buildBridgePrompt(['we were talking about detours'], 'What we cut');
+    expect(prompt).toContain('we were talking about detours');
+    expect(prompt).toContain('What we cut');
+    expect(prompt).toContain('at most 22 words');
+  });
+
+  it('accepts a verified bridge reply', async () => {
+    const fake = (async () =>
+      new Response(
+        JSON.stringify({ text: 'So the detour brings us to what we cut.', model: 'm', ttftMs: 3, totalMs: 4 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fake);
+    const outcome = await requestBridge({
+      ledger: createLedger(input, 40),
+      spoken: [],
+      nextText: 'What we cut',
+    });
+    expect(outcome.ok).toBe(true);
+    expect(outcome.model).toBe('m');
+  });
+
+  it('rejects a bridge that invents a name', async () => {
+    const fake = (async () =>
+      new Response(
+        JSON.stringify({ text: 'That is what Priya said about the ask.', model: 'm', ttftMs: 3, totalMs: 4 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fake);
+    const outcome = await requestBridge({
+      ledger: createLedger(input, 40),
+      spoken: [],
+      nextText: 'What we cut',
+    });
+    expect(outcome.ok).toBe(false);
+    expect(outcome.failure).toBe('bridge');
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('shouldRewrite', () => {

@@ -18,7 +18,7 @@ import {
   type AlignState,
   type ScriptWord,
 } from './aligner.ts';
-import { schedule, shouldRewrite } from './planner.ts';
+import { requestBridge, schedule, shouldRewrite, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { chipsFor, plannedForDisplay, FROZEN_COUNT, type SessionState } from './view.ts';
 
@@ -26,6 +26,7 @@ export interface SessionDeps {
   now?: () => number;
   offScriptDelayMs?: number;
   cooldownMs?: number;
+  bridgeFn?: (input: { ledger: Ledger; spoken: string[]; nextText: string }) => Promise<BridgeOutcome>;
 }
 
 const SENTENCE_CAP = 25;
@@ -46,6 +47,11 @@ export class Session {
   private order: string[] = [];
   private frozen: string[] = [];
   private missed: string[] = [];
+  private bridgeText = '';
+  private model = '';
+  private rewriteMs = 0;
+  private rewriting = false;
+  private error = '';
   private spokenWords = 0;
   private offSince: number | null = null;
   private lastRewriteAt = Number.NEGATIVE_INFINITY;
@@ -68,10 +74,11 @@ export class Session {
       missed,
       planned: plannedForDisplay(this.order, ledger),
       chips: chipsFor(ledger, this.order),
-      model: '',
-      rewriteMs: 0,
-      rewriting: false,
-      error: '',
+      bridge: this.bridgeText,
+      model: this.model,
+      rewriteMs: this.rewriteMs,
+      rewriting: this.rewriting,
+      error: this.error,
       keptReason: '',
     };
   }
@@ -140,8 +147,34 @@ export class Session {
     if ((!sustained && !drift) || now - this.lastRewriteAt < cooldown) return;
     this.offSince = null;
     this.lastRewriteAt = now;
+    const wasOff = this.ledger.state !== 'ON_SCRIPT';
     this.baseline = this.ledger;
     this.apply(schedule(this.ledger));
+    if (wasOff) void this.bridge();
+  }
+
+  private async bridge(): Promise<void> {
+    const nextId = this.order[0];
+    const next = this.ledger.points.find((point) => point.id === nextId);
+    if (!next) return;
+    this.rewriting = true;
+    this.error = '';
+    const started = this.nowMs();
+    try {
+      const outcome = await (this.deps.bridgeFn ?? requestBridge)({
+        ledger: this.ledger,
+        spoken: this.ledger.spoken,
+        nextText: next.text,
+      });
+      this.rewriting = false;
+      this.model = outcome.model;
+      this.rewriteMs = Math.round(this.nowMs() - started);
+      if (outcome.ok) this.bridgeText = outcome.text.trim();
+      else this.error = 'bridge rejected: ' + (outcome.failure ?? 'check');
+    } catch (error) {
+      this.rewriting = false;
+      this.error = error instanceof Error ? error.message : String(error);
+    }
   }
 
   private apply(schedule: Schedule): void {

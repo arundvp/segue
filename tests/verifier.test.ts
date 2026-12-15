@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createLedger, markSaid, type PointInput } from '../src/ledger';
 import {
+  checkBridge,
   checkBudget,
   checkDrop,
   checkDuplicates,
@@ -91,5 +92,28 @@ describe('verifySchedule', () => {
       ok: false,
       failed: 'budget',
     });
+  });
+});
+
+describe('checkBridge', () => {
+  it('passes a short sentence built from script words', () => {
+    expect(checkBridge('So that detour brings us back to the ask.', ledger(), [])).toBe('pass');
+  });
+
+  it('fails a sentence longer than 22 words', () => {
+    expect(checkBridge(Array(23).fill('word').join(' '), ledger(), [])).toBe('bridge');
+  });
+
+  it('fails a number that is not in the script or the speech', () => {
+    expect(checkBridge('We shipped it in 2024.', ledger(), [])).toBe('bridge');
+  });
+
+  it('fails a name that is not in the script or the speech', () => {
+    expect(checkBridge('That is exactly what Priya warned us about.', ledger(), [])).toBe('bridge');
+  });
+
+  it('allows a name that is in the script', () => {
+    const named = createLedger([{ id: 'p1', text: 'Arun built the prototype', must: true }], 40);
+    expect(checkBridge('Arun built the prototype for us.', named, [])).toBe('pass');
   });
 });

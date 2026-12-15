@@ -5,7 +5,7 @@ export interface Schedule {
   drops: string[];
 }
 
-export type CheckName = 'budget' | 'must-say' | 'already-said' | 'duplicate' | 'drop';
+export type CheckName = 'budget' | 'must-say' | 'already-said' | 'duplicate' | 'drop' | 'bridge';
 export type CheckResult = 'pass' | CheckName;
 export type VerifyResult = { ok: true } | { ok: false; failed: CheckName };
 
@@ -61,6 +61,33 @@ export function checkDrop(schedule: Schedule, ledger: Ledger): CheckResult {
     const point = ledger.points.find((candidate) => candidate.id === id);
     if (!point || point.must) {
       return 'drop';
+    }
+  }
+  return 'pass';
+}
+
+const normalizeWord = (word: string): string => word.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export function checkBridge(text: string, ledger: Ledger, spoken: string[]): CheckResult {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 22) {
+    return 'bridge';
+  }
+  const source = new Set(
+    [...ledger.points.map((point) => point.text), ...spoken]
+      .join(' ')
+      .split(/\s+/)
+      .map(normalizeWord)
+      .filter(Boolean),
+  );
+  for (let i = 0; i < words.length; i += 1) {
+    const raw = words[i];
+    const word = normalizeWord(raw);
+    if (/\d/.test(raw) && !source.has(word)) {
+      return 'bridge';
+    }
+    if (i > 0 && /^[A-Z]/.test(raw) && !source.has(word)) {
+      return 'bridge';
     }
   }
   return 'pass';
