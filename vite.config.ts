@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/plan': target,
+      '/config': target,
       '/transcribe': target,
     },
   },

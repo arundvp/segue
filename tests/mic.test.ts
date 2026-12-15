@@ -44,14 +44,13 @@ describe('startMic', () => {
     expect(r.started).toBe(1);
   });
 
-  it('emits words from final results and ignores interim ones', () => {
+  it('emits interim words once and does not repeat them when finalized', () => {
     const onWords = vi.fn();
     startMic({ onWords }, FakeRecognition as RecognitionCtor);
     const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hello')] });
     r.onresult?.({ results: [finalResult('hello world')] });
-    r.onresult?.({ results: [interimResult('half a sentence')] });
-    expect(onWords).toHaveBeenCalledTimes(1);
-    expect(onWords).toHaveBeenCalledWith(['hello', 'world']);
+    expect(onWords.mock.calls).toEqual([[['hello']], [['world']]]);
   });
 
   it('emits only the results finalized since the last event', () => {

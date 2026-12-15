@@ -209,3 +209,21 @@ describe('POST /transcribe', () => {
     });
   });
 });
+
+describe('GET /config', () => {
+  it('defaults to the chrome speech source', async () => {
+    vi.stubEnv('SPEECH_SOURCE', '');
+    await withServer({ log: () => {} }, async (base) => {
+      const res = await fetch(base + '/config');
+      expect(await res.json()).toEqual({ speechSource: 'chrome' });
+    });
+  });
+
+  it('reports whisper when configured', async () => {
+    vi.stubEnv('SPEECH_SOURCE', 'whisper');
+    await withServer({ log: () => {} }, async (base) => {
+      const res = await fetch(base + '/config');
+      expect(await res.json()).toEqual({ speechSource: 'whisper' });
+    });
+  });
+});

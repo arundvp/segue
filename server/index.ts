@@ -122,6 +122,12 @@ export function createApp(options: AppOptions = {}) {
   app.use(express.json({ limit: '1mb' }));
   app.use('/transcribe', transcribeRouter());
 
+  app.get('/config', (_request, response) => {
+    response.json({
+      speechSource: process.env.SPEECH_SOURCE === 'whisper' ? 'whisper' : 'chrome',
+    });
+  });
+
   app.post('/plan', async (request, response) => {
     const prompt = (request.body as { prompt?: unknown } | undefined)?.prompt;
     if (typeof prompt !== 'string' || prompt.trim() === '') {

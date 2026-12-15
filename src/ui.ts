@@ -1,5 +1,6 @@
 import { Session } from './session.ts';
 import type { SessionState } from './view.ts';
+import { startMic, type Mic } from './sources/mic.ts';
 import { startWhisper, type Whisper } from './sources/whisper.ts';
 import type { PointInput } from './ledger.ts';
 
@@ -52,7 +53,7 @@ export function startUi(): void {
   const chipsZone = byId('chips');
 
   let session: Session | null = null;
-  let mic: Whisper | null = null;
+  let mic: Mic | Whisper | null = null;
   let timer: number | null = null;
 
   const fill = (zone: HTMLElement, lines: string[]): void => {
@@ -113,16 +114,18 @@ export function startUi(): void {
     live.hidden = false;
     render();
 
+    const onWords = (words: string[]): void => {
+      session?.hear(words);
+      render();
+    };
     try {
-      mic = await startWhisper({
-        onWords: (words) => {
-          session?.hear(words);
-          render();
-        },
-        onError: (message) => {
-          error.textContent = 'transcription: ' + message;
-        },
-      });
+      const config = (await fetch('/config').then((res) => res.json())) as {
+        speechSource?: string;
+      };
+      mic =
+        config.speechSource === 'whisper'
+          ? await startWhisper({ onWords, onError: (message) => (error.textContent = 'transcription: ' + message) })
+          : startMic({ onWords, onError: (message) => (error.textContent = 'speech recognition: ' + message) });
     } catch (thrown) {
       error.textContent = thrown instanceof Error ? thrown.message : String(thrown);
     }
