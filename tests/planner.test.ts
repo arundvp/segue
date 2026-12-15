@@ -72,9 +72,10 @@ describe('buildPrompt', () => {
     expect(prompt).toContain('State: ON_SCRIPT');
     expect(prompt).toContain('We shipped it in a weekend.');
     expect(prompt).toContain('bridge|');
-    expect(prompt).toContain('never comment on the talk');
+    expect(prompt).toContain('never comment on the plan');
     expect(prompt).toContain('tone only');
-    expect(prompt).toContain('at most one bridge');
+    expect(prompt).toContain('never invent');
+    expect(prompt).toContain('only one bridge line');
   });
 
   it('leaves out points that are no longer pending', () => {

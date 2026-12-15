@@ -77,6 +77,10 @@ Time from trigger to verified rewrite ranged from 5.2 s to 36.5 s, median 12.6 s
   page shows `TIME UP`; the last good plan stays on screen.
 - **Common words are ignored across point boundaries** when aligning, so "the"
   or "we" cannot fake a skip; inside a point they still count as progress.
+- **Plans can invent specifics.** The prompt now forbids new names, numbers,
+  quotes and events, but the six checks cannot test truth; when the budget is
+  much larger than your points, the model may still stretch them. Longer,
+  concrete bullet points produce better plans than one-liners.
 - **Desktop Chrome only.** Speech input uses `webkitSpeechRecognition`, English
   only. Only final results are used, so alignment lags the speaker by a phrase.
 - **Pace measurement is crude**: spoken words over elapsed time, updated every
