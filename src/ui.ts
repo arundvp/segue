@@ -87,11 +87,10 @@ export function startUi(): void {
     }
     const state = session.state;
     const remaining = state.ledger.targetSec - state.ledger.elapsedSec;
+    const done = state.ledger.points.length > 0 && state.ledger.points.every((point) => point.status !== 'pending');
     clock.textContent = formatClock(remaining);
-    status.textContent =
-      (remaining <= 0 ? 'TIME UP · ' : '') +
-      state.ledger.state +
-      (state.rewriting ? ' · rewriting' : '');
+    const label = done ? 'ALL POINTS COVERED' : state.ledger.state;
+    status.textContent = (remaining <= 0 ? 'TIME UP · ' : '') + label + (state.rewriting ? ' · rewriting' : '');
     served.textContent = state.model
       ? state.model + ' · ' + state.rewriteMs + ' ms' + (state.keptReason ? ' · ' + state.keptReason : '')
       : '';
@@ -101,7 +100,7 @@ export function startUi(): void {
     fill(spokenZone, state.partial ? [...state.transcript, state.partial] : state.transcript);
     fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
     fill(frozenZone, state.bridge ? [state.bridge, ...state.frozen] : state.frozen);
-    fill(plannedZone, state.planned.map((line) => line.id + ' · ' + line.text));
+    fill(plannedZone, done && state.planned.length === 0 ? ['All points covered.'] : state.planned.map((line) => line.id + ' · ' + line.text));
     renderChips(state);
   };
 

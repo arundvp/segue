@@ -117,9 +117,11 @@ export class Session {
   }
 
   stop(): void {}
+
   private markCompleted(): void {
     const { said, missing } = this.coverage.completion(this.ledger, this.align.matched);
     for (const id of said) this.ledger = markSaid(this.ledger, id);
+    if (pendingPoints(this.ledger).length === 0) this.bridgeText = '';
     const fresh = missing.filter((word) => !this.missed.includes(word));
     if (fresh.length > 0) this.missed = [...this.missed, ...fresh].slice(-100);
   }
@@ -141,7 +143,7 @@ export class Session {
   }
 
   private maybeRewrite(): void {
-    if (wordBudget(this.ledger) <= 0) return;
+    if (pendingPoints(this.ledger).length === 0 || wordBudget(this.ledger) <= 0) return;
     const now = this.nowMs();
     const delay = this.deps.offScriptDelayMs ?? OFF_SCRIPT_DELAY_MS;
     const cooldown = this.deps.cooldownMs ?? COOLDOWN_MS;
@@ -184,15 +186,13 @@ export class Session {
   }
 
   private apply(schedule: Schedule): void {
-    if (schedule.order.length === 0 && pendingPoints(this.ledger).length > 0) {
-      return;
-    }
+    if (schedule.order.length === 0 && pendingPoints(this.ledger).length > 0) return;
     this.order = schedule.order;
+    this.bridgeText = '';
     this.frozen = this.order.slice(0, FROZEN_COUNT).map((id) => this.ledger.points.find((point) => point.id === id)?.text ?? '');
     this.ledger = setState(setFrozenLines(this.ledger, this.frozen), 'ON_SCRIPT');
     this.baseline = this.ledger;
   }
-
   private nowMs(): number {
     return (this.deps.now ?? (() => performance.now()))();
   }

@@ -58,6 +58,19 @@ describe('Session', () => {
     expect(session.state.model).toBe('bridge-model');
   });
 
+  it('clears the bridge and stops asking once every point is covered', async () => {
+    const session = new Session([{ id: 'p1', text: 'alpha beta', must: true }], 60, {
+      ...quick,
+      bridgeFn: async () => ({ text: 'So the detour brings us back.', model: 'm', ttftMs: 1, totalMs: 2, ok: true }),
+    });
+    session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.state.bridge).toContain('detour');
+    session.hear(['alpha', 'beta']);
+    expect(session.state.bridge).toBe('');
+    expect(session.state.ledger.points[0].status).toBe('said');
+  });
+
   it('rejects a bridge that repeats the next point', async () => {
     const session = new Session(points, 60, {
       ...quick,
