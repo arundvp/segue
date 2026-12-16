@@ -44,10 +44,10 @@ export function initialAlignState(): AlignState {
   return { position: 0, unmatched: 0, recent: [], matched: [] };
 }
 
-export function buildScript(points: Point[]): ScriptWord[] {
+export function buildScript(points: Point[], includeDropped = false): ScriptWord[] {
   const words: ScriptWord[] = [];
   for (const point of points) {
-    if (point.status !== 'pending') {
+    if (point.status !== 'pending' && !(includeDropped && point.status === 'dropped')) {
       continue;
     }
     for (const word of canonicalizeWords(point.text.split(/\s+/).filter(Boolean))) {

@@ -55,6 +55,7 @@ describe('Session', () => {
     expect(state.frozen).toEqual(['gamma delta', 'epsilon omega']);
     expect(state.planned).toEqual([]);
     expect(state.ledger.points[1].status).toBe('pending');
+    expect(state.ledger.points[3].status).toBe('dropped');
   });
 
   it('shows the script from the start and waits for off script to last before rescheduling', () => {

@@ -11,6 +11,7 @@
       #served, #status, #mic { font-size: 0.9rem; }
       section { border-top: 1px solid #999; padding: 0.75rem 0; }
       section h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 0.25rem; }
+      #spoken { max-height: 12rem; overflow-y: auto; }
       #spoken p, #bridge p, #frozen p, #planned p { margin: 0 0 0.25rem; }
       #bridge p { font-size: 1.05rem; font-style: italic; padding-left: 0.75rem; border-left: 3px solid #666; }
       #frozen p { font-size: 1.4rem; }
@@ -32,6 +33,7 @@
     <p id="error" role="alert"></p>
     <main id="live" hidden>
       <div id="chips"></div>
+      <section><h2>Events</h2><div id="events"></div></section>
       <section><h2>Spoken</h2><div id="spoken"></div></section>
       <section><h2>Missed</h2><div id="missed"></div></section>
       <section><h2>Bridge</h2><div id="bridge"></div></section>
@@ -39,7 +41,6 @@
       <section><h2>Planned</h2><div id="planned"></div></section>
       <button id="cut" type="button">Cut 60 seconds</button>
       <button id="stop" type="button">Stop</button>
-      <section><h2>Events</h2><div id="events"></div></section>
     </main>
     <form id="setup">
       <label>Bullet points, one per line. Start a line with * for must-say.

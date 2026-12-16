@@ -1,5 +1,5 @@
 import { fuzzyMatch, isCommon, normalize, type ScriptWord } from './aligner.ts';
-import { pendingPoints, type Ledger } from './ledger.ts';
+import type { Ledger } from './ledger.ts';
 
 export interface Completion {
   said: string[];
@@ -43,7 +43,8 @@ export class Coverage {
     const said: string[] = [];
     const missing: string[] = [];
     const matched = (index: number): boolean => this.covered.has(index) || alignMatched.includes(index);
-    for (const point of pendingPoints(ledger)) {
+    const active = ledger.points.filter((point) => point.status === 'pending' || point.status === 'dropped');
+    for (const point of active) {
       const indices = this.byPoint.get(point.id) ?? [];
       if (indices.length === 0) continue;
       const content = indices.filter((index) => !isCommon(this.script[index].word));

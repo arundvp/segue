@@ -1,5 +1,5 @@
 import {
-  createLedger, markSaid, markSpoken, pendingPoints, setFrozenLines, setPace,
+  createLedger, markDropped, markSaid, markSpoken, pendingPoints, setFrozenLines, setPace,
   type Ledger, type PointInput,
 } from './ledger.ts';
 import { buildScript, initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
@@ -113,6 +113,18 @@ export class SessionBase {
       const point = this.ledger.points.find((candidate) => candidate.id === id);
       this.addEvent('point said ' + id + (point ? ': ' + point.text : ''));
     }
+    if (said.length > 0) {
+      const indices = said
+        .map((id) => this.ledger.points.findIndex((point) => point.id === id))
+        .filter((index) => index >= 0);
+      const furthest = Math.max(...indices, -1);
+      for (let index = 0; index < furthest; index += 1) {
+        const point = this.ledger.points[index];
+        if (point.status === 'pending' && !point.must) {
+          this.ledger = markDropped(this.ledger, point.id);
+        }
+      }
+    }
     if (said.length > 0 && this.order.length > 0) {
       this.order = nextOrder(this.order, this.ledger);
       this.frozen = frozenTexts(this.order, this.ledger);
@@ -154,6 +166,9 @@ export class SessionBase {
   protected apply(schedule: Schedule): void {
     if (schedule.order.length === 0 && pendingPoints(this.ledger).length > 0) {
       return;
+    }
+    for (const id of schedule.drops) {
+      this.ledger = markDropped(this.ledger, id);
     }
     this.order = schedule.order;
     this.bridgeText = '';

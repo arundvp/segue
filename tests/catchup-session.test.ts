@@ -54,6 +54,7 @@ describe('catch-up applying', () => {
     expect(state.caughtUpMs).toBe(100);
     expect(state.keptReason).toBe('');
     expect(state.events[0]).toContain('catch-up applied (normal, 2 lines shortened, 100 ms, mC)');
+    expect(state.events[0]).toContain('shortened: p3="' + P3_SHORT + '"; p4="' + P4_SHORT + '"');
     expect(logs).toHaveLength(3);
     const parsed = logs.map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(parsed.find((entry) => entry.model === 'mC')).toMatchObject({
@@ -168,5 +169,9 @@ describe('catch-up minimum mode', () => {
     expect(session.state.planned).toEqual([{ id: 'p3', text: line, shortened: true }]);
     expect(session.state.ledger.points[3].status).toBe('dropped');
     expect(session.state.events[0]).toContain('catch-up applied (minimum, 1 lines shortened');
+    expect(session.state.events[0]).toContain('shortened: p3="' + line + '"');
+    expect(session.state.events[0]).toContain('dropped: p4');
+    session.hear(P4_ORIGINAL.split(' '));
+    expect(session.state.ledger.points[3].status).toBe('said');
   });
 });

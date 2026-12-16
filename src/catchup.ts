@@ -1,7 +1,7 @@
 import { countWords, markDropped, setPointText, pendingPoints, type Ledger, type Point } from './ledger.ts';
 import { initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
 import { tokensPerSecond, type CatchUpReply } from './planner.ts';
-import { selectCatchUp, type CatchUpCandidate, type CatchUpPoint } from './verifier.ts';
+import { catchUpMode, selectCatchUp, type CatchUpCandidate, type CatchUpMode, type CatchUpPoint } from './verifier.ts';
 import { FROZEN_COUNT } from './view.ts';
 
 export function currentFrozenIds(ledger: Ledger, order: string[]): string[] {
@@ -47,25 +47,34 @@ export function applyCatchUpToLedger(
   originals: Map<string, string>,
   frozenIds: string[],
   dropIds: string[] = [],
-): { ledger: Ledger; orderIds: string[]; frozen: string[]; shortened: string[] } {
+): { ledger: Ledger; orderIds: string[]; frozen: string[]; shortened: string[]; lines: Array<{ id: string; text: string }>; dropped: string[] } {
   let next = ledger;
   const lineById = new Map(candidate.lines.map((line) => [line.id, line.text]));
   const kept = eligible.filter((point) => lineById.has(point.id));
   const keptIds = new Set(kept.map((point) => point.id));
-  for (const id of dropIds) next = markDropped(next, id);
+  const dropped: string[] = [];
+  for (const id of dropIds) {
+    next = markDropped(next, id);
+    dropped.push(id);
+  }
   for (const point of eligible) {
-    if (!keptIds.has(point.id)) next = markDropped(next, point.id);
+    if (!keptIds.has(point.id)) {
+      next = markDropped(next, point.id);
+      dropped.push(point.id);
+    }
   }
   const shortened: string[] = [];
+  const lines: Array<{ id: string; text: string }> = [];
   for (const point of kept) {
     const text = lineById.get(point.id)!;
     if (!originals.has(point.id)) originals.set(point.id, point.text);
     next = setPointText(next, point.id, text);
     shortened.push(point.id);
+    lines.push({ id: point.id, text });
   }
   const frozen = frozenIds.map((id) => next.points.find((point) => point.id === id)?.text ?? '');
   const orderIds = [...frozenIds, ...kept.map((point) => point.id)];
-  return { ledger: next, orderIds, frozen, shortened };
+  return { ledger: next, orderIds, frozen, shortened, lines, dropped: [...new Set(dropped)] };
 }
 
 export function rewindAlign(next: ScriptWord[], previous: ScriptWord[], position: number): AlignState {
@@ -100,4 +109,41 @@ export async function runCatchUpSet(
     return { ok: false, reason: messages.length ? messages.join('; ') : 'error' };
   }
   return { ok: true, candidate: selection.candidate, reply: replies.find((reply) => reply.candidate === selection.candidate) };
+}
+export interface CatchUpRequestInput {
+  eligible: CatchUpPoint[];
+  dropIds: string[];
+  budget: number;
+  mode: CatchUpMode;
+}
+
+export function catchUpRequest(
+  ledger: Ledger,
+  order: string[],
+  frozen: string[],
+  originals: Map<string, string>,
+): CatchUpRequestInput {
+  const allPoints = afterFrozenPoints(ledger, order);
+  const frozenTexts = displayedFrozenTexts(ledger, order, frozen);
+  const budget = afterFrozenBudget(ledger, frozenTexts);
+  const mode = catchUpMode(budget);
+  const modelPoints = mode === 'minimum' ? allPoints.filter((point) => point.must) : allPoints;
+  const eligible = catchUpPoints(modelPoints, originals);
+  const dropIds = mode === 'minimum'
+    ? allPoints.filter((point) => !point.must).map((point) => point.id)
+    : [];
+  return { eligible, dropIds, budget, mode };
+}
+export function catchUpAppliedEvent(
+  mode: string,
+  applied: { shortened: number; lines: Array<{ id: string; text: string }>; dropped: string[] },
+  ms: number,
+  model: string,
+): string {
+  const shortened = applied.lines
+    .map((line) => line.id + '="' + line.text + '"')
+    .join('; ');
+  const dropped = applied.dropped.length > 0 ? '; dropped: ' + applied.dropped.join(', ') : '';
+  return 'catch-up applied (' + mode + ', ' + applied.shortened + ' lines shortened, ' + ms + ' ms, ' + (model || 'unknown') + ')' +
+    (shortened ? '; shortened: ' + shortened : '') + dropped;
 }

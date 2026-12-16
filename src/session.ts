@@ -1,10 +1,10 @@
 import { advanceClock, cutTarget as cutLedgerTarget, pendingPoints, setFrozenLines, setState, wordBudget } from './ledger.ts';
 import { alignWord, buildScript } from './aligner.ts';
 import { requestBridge, requestCatchUpCandidate, schedule, shouldRewrite } from './planner.ts';
-import { catchUpMode, type CatchUpCandidate, type CatchUpPoint } from './verifier.ts';
+import type { CatchUpCandidate, CatchUpPoint } from './verifier.ts';
 import { Coverage } from './coverage.ts';
 import { canonicalizeWords } from './numbers.ts';
-import { afterFrozenBudget, afterFrozenPoints, applyCatchUpToLedger, catchUpPoints, currentFrozenIds, displayedFrozenTexts, rewindAlign, runCatchUpSet } from './catchup.ts';
+import { applyCatchUpToLedger, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, rewindAlign, runCatchUpSet, type CatchUpRequestInput } from './catchup.ts';
 import { repeatsPoint } from './view.ts';
 import { SessionBase } from './session-base.ts';
 
@@ -74,12 +74,17 @@ export class Session extends SessionBase {
     if (this.catchUpBusy || !this.catchUpDue()) {
       return;
     }
+    const request = catchUpRequest(this.ledger, this.order, this.frozen, this.originals);
+    if (request.eligible.length === 0) {
+      this.applyCatchUp({ lines: [], drops: [] }, [], request.dropIds);
+      return;
+    }
     this.lastCatchUpAt = this.nowMs();
     this.catchUps += 1;
-    void this.runCatchUp();
+    void this.runCatchUp(request);
   }
 
-  private async runCatchUp(): Promise<void> {
+  private async runCatchUp(request: CatchUpRequestInput): Promise<void> {
     this.catchUpBusy = true;
     this.rewriting = true;
     this.keptReason = '';
@@ -88,27 +93,21 @@ export class Session extends SessionBase {
     this.model = '';
     this.rewriteMs = 0;
     const started = this.nowMs();
-    const allPoints = afterFrozenPoints(this.ledger, this.order);
-    const frozenTexts = displayedFrozenTexts(this.ledger, this.order, this.frozen);
-    const budget = afterFrozenBudget(this.ledger, frozenTexts);
-    const mode = catchUpMode(budget);
-    const modelPoints = mode === 'minimum' ? allPoints.filter((point) => point.must) : allPoints;
-    const eligible = catchUpPoints(modelPoints, this.originals);
-    const dropIds = mode === 'minimum'
-      ? allPoints.filter((point) => !point.must).map((point) => point.id)
-      : [];
     const fn = this.deps.catchUpFn ?? requestCatchUpCandidate;
     const log = this.deps.log ?? ((line: string) => console.log(line));
     try {
-      const result = await runCatchUpSet({ points: eligible, budget }, this.ledger, fn, log);
+      const result = await runCatchUpSet(
+        { points: request.eligible, budget: request.budget },
+        this.ledger,
+        fn,
+        log,
+      );
       if (result.ok) {
-        const shortened = this.applyCatchUp(result.candidate, eligible, dropIds);
+        const applied = this.applyCatchUp(result.candidate, request.eligible, request.dropIds);
         this.model = result.reply?.model ?? '';
         this.rewriteMs = result.reply?.totalMs ?? 0;
         this.caughtUpMs = Math.round(this.nowMs() - started);
-        this.addEvent(
-          'catch-up applied (' + mode + ', ' + shortened + ' lines shortened, ' + this.caughtUpMs + ' ms, ' + (this.model || 'unknown') + ')',
-        );
+        this.addEvent(catchUpAppliedEvent(request.mode, applied, this.caughtUpMs, this.model));
       } else {
         this.apply(schedule(this.ledger));
         this.keptReason = 'kept original (' + result.reason + ')';
@@ -124,7 +123,7 @@ export class Session extends SessionBase {
     }
   }
 
-  private applyCatchUp(candidate: CatchUpCandidate, eligible: CatchUpPoint[], dropIds: string[]): number {
+  private applyCatchUp(candidate: CatchUpCandidate, eligible: CatchUpPoint[], dropIds: string[]): { shortened: number; lines: Array<{ id: string; text: string }>; dropped: string[] } {
     const oldScript = this.script;
     const oldPosition = this.align.position;
     const frozenIds = currentFrozenIds(this.ledger, this.order);
@@ -136,10 +135,10 @@ export class Session extends SessionBase {
       this.shortened.add(id);
     }
     this.script = buildScript(this.ledger.points);
-    this.coverage = new Coverage(this.script);
+    this.coverage = new Coverage(buildScript(this.ledger.points, true));
     this.align = rewindAlign(this.script, oldScript, oldPosition);
     this.baseline = this.ledger;
-    return result.shortened.length;
+    return { shortened: result.shortened.length, lines: result.lines, dropped: result.dropped };
   }
 
   private maybeRewrite(): void {
