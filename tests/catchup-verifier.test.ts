@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createLedger, markSaid } from '../src/ledger';
 import {
+  inspectCatchUp,
+  numbersMatch,
+  numbersMatchDetail,
   selectCatchUp,
   verifyCatchUp,
   type CatchUpCandidate,
@@ -86,15 +89,52 @@ describe('verifyCatchUp numbers (d)', () => {
     expect(verifyCatchUp(good, ledger(), base, 15)).toBe('pass');
   });
 
-  it('fails a dropped number', () => {
+  it('ignores one, first and second when written as words', () => {
+    expect(numbersMatch(
+      'Our first use took nine days, and every team knew that was too slow.',
+      'Last quarter our onboarding took nine days, and every team knew that was far too slow.',
+    )).toBe(true);
+    expect(numbersMatch(
+      'They found three forms asking for the same details, and no one had read two approval emails in over a year.',
+      'They found three forms asking for the same details, and two approval emails nobody had read in over a year.',
+    )).toBe(true);
+    expect(numbersMatch('The second attempt worked', 'The attempt worked')).toBe(true);
+  });
+
+  it('still counts digits and other numbers', () => {
+    expect(numbersMatch('We need 1 more', 'We need more')).toBe(false);
+    expect(numbersMatch('The 1st attempt', 'The attempt')).toBe(false);
+    expect(numbersMatch('The 2nd attempt', 'The attempt')).toBe(false);
+  });
+
+  it('fails a dropped number and names the offending token', () => {
     const dropped = cand([['p1', 'We cut the steps.']], ['p2']);
     expect(verifyCatchUp(dropped, ledger(), base, 5)).toBe('numbers');
+    expect(numbersMatchDetail('We saved nine days', 'We saved days')).toEqual({
+      ok: false, kind: 'lost', token: 'nine',
+    });
+  });
+
+  it('fails a changed number', () => {
+    expect(numbersMatchDetail('We cut fourteen steps', 'We cut forty steps')).toEqual({
+      ok: false, kind: 'lost', token: 'fourteen',
+    });
   });
 
   it('fails an added number', () => {
     const points: CatchUpPoint[] = [{ id: 'p1', text: 'We cut the steps.', must: true, words: 4 }];
     const candidate = cand([['p1', 'We cut 5 steps.']]);
     expect(verifyCatchUp(candidate, ledger(points), points, 4)).toBe('numbers');
+    expect(numbersMatchDetail('We cut the steps', 'We cut the steps in 2026')).toEqual({
+      ok: false, kind: 'added', token: '2026',
+    });
+  });
+
+  it('reports the point id, check and offending token in the failure message', () => {
+    const points: CatchUpPoint[] = [{ id: 'p3', text: 'We cut fourteen steps', must: true, words: 4 }];
+    const failure = inspectCatchUp(cand([['p3', 'We cut steps']]), ledger(points), points, 4);
+    expect(failure).toMatchObject({ check: 'numbers', pointId: 'p3', token: 'fourteen' });
+    expect(failure?.message).toBe("numbers: p3 lost 'fourteen'");
   });
 });
 

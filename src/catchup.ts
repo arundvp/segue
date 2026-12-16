@@ -84,9 +84,12 @@ export async function runCatchUpSet(
     replies.push(reply);
   }
   const selection = selectCatchUp(replies.map((reply) => reply.candidate), ledger, input.points, input.budget);
+  for (const failure of selection.failures) {
+    log(JSON.stringify({ check: failure.check, pointId: failure.pointId ?? '', token: failure.token ?? '', message: failure.message }));
+  }
   if (!selection.ok) {
-    const reasons = [...new Set(selection.reasons.length ? selection.reasons : ['error'])];
-    return { ok: false, reason: reasons.join('/') };
+    const messages = [...new Set(selection.failures.map((failure) => failure.message))];
+    return { ok: false, reason: messages.length ? messages.join('; ') : 'error' };
   }
   return { ok: true, candidate: selection.candidate, reply: replies.find((reply) => reply.candidate === selection.candidate) };
 }

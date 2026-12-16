@@ -70,16 +70,42 @@ describe('catch-up applying', () => {
       { id: 'p3', text: p3, must: true },
     ];
     const bad = reply('m', [['p3', words('w', 20)]]);
+    const logs: string[] = [];
     const session = new Session(points, 12.8, {
-      now: () => 0, log: () => {},
+      now: () => 0, log: (line) => logs.push(line),
       catchUpFn: async () => bad,
     });
     session.tick(0);
     await flush();
-    expect(session.state.keptReason).toBe('kept original (numbers)');
+    expect(session.state.keptReason).toBe("kept original (numbers: p3 lost 'fourteen')");
     expect(session.state.caughtUpMs).toBeNull();
     expect(session.state.planned).toEqual([{ id: 'p3', text: p3 }]);
     expect(session.state.ledger.points.every((point) => point.status === 'pending')).toBe(true);
+    const logged = logs.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(logged.some((entry) => entry.check === 'numbers' && entry.pointId === 'p3' && entry.token === 'fourteen')).toBe(true);
+  });
+
+  it('logs the point id, check name and offending token when one candidate fails', async () => {
+    const points = [
+      { id: 'p1', text: 'Frozen opening line stays here.', must: false },
+      { id: 'p2', text: 'Frozen second line stays here.', must: false },
+      { id: 'p3', text: P3_ORIGINAL, must: true },
+      { id: 'p4', text: P4_ORIGINAL, must: false },
+    ];
+    const logs: string[] = [];
+    let calls = 0;
+    const bad = reply('bad', [['p3', 'We cut the steps.'], ['p4', P4_ORIGINAL]]);
+    const good = reply('good', [['p3', P3_SHORT], ['p4', P4_SHORT]]);
+    const session = new Session(points, 12, {
+      now: () => 0, log: (line) => logs.push(line),
+      catchUpFn: async () => (calls++ === 0 ? bad : good),
+    });
+    session.tick(0);
+    await flush();
+    expect(session.state.keptReason).toBe('');
+    expect(session.state.model).toBe('good');
+    const failed = logs.map((line) => JSON.parse(line) as Record<string, unknown>).find((entry) => entry.check === 'numbers');
+    expect(failed).toMatchObject({ check: 'numbers', pointId: 'p3', token: 'fourteen' });
   });
 
   it('starts a later catch-up from the original text, not the shortened line', async () => {
