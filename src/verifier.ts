@@ -70,7 +70,7 @@ const normalizeWord = (word: string): string => word.toLowerCase().replace(/[^a-
 
 export function checkBridge(text: string, ledger: Ledger, spoken: string[]): CheckResult {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0 || words.length > 22) {
+  if (words.length === 0 || words.length > 22 || /[-\u2013\u2014]\s*$/.test(text.trim())) {
     return 'bridge';
   }
   const source = new Set(

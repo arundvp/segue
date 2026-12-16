@@ -52,12 +52,13 @@ export interface BridgeOutcome extends BridgeReply {
 export function buildBridgePrompt(spoken: string[], nextText: string): string {
   return [
     'You write one bridge sentence for a speaker who has drifted off script.',
-    'Last sentences spoken:',
+    'Last finalized sentences spoken:',
     ...spoken.map((line) => '- ' + line),
     'Next point to reach: ' + nextText,
-    'Write one sentence, at most 22 words, that connects what was just said to that point.',
-    'Do not repeat or copy the next point word for word; end with a short lead-in to it.',
-    'Use only words, names and numbers that appear in the point or the spoken lines.',
+    'Write one sentence, at most 22 words.',
+    'Acknowledge the tangent in a few words, then hand back to the next point topic, for example: "...which brings me back to <topic>".',
+    'Use ordinary connecting words freely, but do not introduce new names, numbers or facts that are not in the next point or the spoken lines.',
+    'Do not repeat or copy the next point word for word, and never end with a trailing dash or hyphen.',
     'Reply with the sentence only.',
   ].join('\n');
 }

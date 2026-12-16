@@ -108,6 +108,10 @@ describe('checkBridge', () => {
     expect(checkBridge('We shipped it in 2024.', ledger(), [])).toBe('bridge');
   });
 
+  it('fails a bridge with a trailing dash', () => {
+    expect(checkBridge('So the detour brings us back to the ask and—', ledger(), [])).toBe('bridge');
+  });
+
   it('fails a name that is not in the script or the speech', () => {
     expect(checkBridge('That is exactly what Priya warned us about.', ledger(), [])).toBe('bridge');
   });

@@ -43,6 +43,9 @@ describe('bridge', () => {
     expect(prompt).toContain('we were talking about detours');
     expect(prompt).toContain('What we cut');
     expect(prompt).toContain('at most 22 words');
+    expect(prompt).toContain('ordinary connecting words');
+    expect(prompt).toContain('do not introduce new names, numbers or facts');
+    expect(prompt).toContain('trailing dash');
   });
 
   it('accepts a verified bridge reply', async () => {

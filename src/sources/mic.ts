@@ -24,6 +24,7 @@ export type RecognitionCtor = new () => RecognitionLike;
 
 export interface MicHandlers {
   onWords(words: string[]): void;
+  onFinalSentence?(text: string): void;
   onError?(message: string): void;
 }
 
@@ -48,15 +49,24 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
 
     let emitted = 0;
     let previous: string[] = [];
+    const seenFinal = new Set<number>();
 
     recognition.onresult = (event) => {
       const finalWords: string[] = [];
       const interimWords: string[] = [];
       for (let i = 0; i < event.results.length; i += 1) {
         const result = event.results[i];
-        const words = result[0].transcript.split(/\s+/).filter(Boolean);
-        if (result.isFinal) finalWords.push(...words);
-        else interimWords.push(...words);
+        const text = result[0].transcript.trim();
+        const words = text.split(/\s+/).filter(Boolean);
+        if (result.isFinal) {
+          finalWords.push(...words);
+          if (!seenFinal.has(i)) {
+            seenFinal.add(i);
+            if (text) handlers.onFinalSentence?.(text);
+          }
+        } else {
+          interimWords.push(...words);
+        }
       }
       const all = [...finalWords, ...interimWords];
       const finalCount = finalWords.length;

@@ -135,6 +135,7 @@ export function startUi(): void {
       speechError = 'Speech input: ' + message;
       render();
     };
+    const onFinalSentence = (text: string): void => { if (session === active && !finished) { active.addFinalSentence(text); render(); } };
     try {
       const response = await fetch('/config');
       if (!response.ok) throw new Error('Configuration request failed (' + response.status + ')');
@@ -144,7 +145,7 @@ export function startUi(): void {
         ? await startWhisper({ onWords, onError })
         : config.speechSource === 'local'
           ? await startStream({ onWords, onError })
-          : startMic({ onWords, onError }, undefined, config.speechLang || 'en-IN');
+          : startMic({ onWords, onError, onFinalSentence }, undefined, config.speechLang || 'en-IN');
       if (session !== active) {
         source.stop();
         return;

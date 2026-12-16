@@ -124,6 +124,18 @@ describe('startMic', () => {
     expect(onWords.mock.calls).toEqual([[['hi']], [['next']]]);
   });
 
+  it('reports each finalized result transcript once to onFinalSentence', () => {
+    const onFinalSentence = vi.fn();
+    startMic({ onWords: () => {}, onFinalSentence }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hello')], resultIndex: 0 });
+    const done = finalResult('Hello world.');
+    r.onresult?.({ results: [done], resultIndex: 0 });
+    r.onresult?.({ results: [done], resultIndex: 0 });
+    r.onresult?.({ results: [done, finalResult('Next sentence.')], resultIndex: 1 });
+    expect(onFinalSentence.mock.calls).toEqual([['Hello world.'], ['Next sentence.']]);
+  });
+
   it('uses the configured recognition language', () => {
     startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor, 'en-IN');
     expect(FakeRecognition.instances[0].lang).toBe('en-IN');

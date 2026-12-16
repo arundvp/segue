@@ -47,6 +47,7 @@ export class Session {
   private coverage: Coverage;
   private buffer: string[] = [];
   private transcript: string[] = [];
+  private finalSpoken: string[] = [];
   private order: string[] = [];
   private frozen: string[] = [];
   private missed: string[] = [];
@@ -81,8 +82,7 @@ export class Session {
       planned: plannedForDisplay(order, ledger),
       chips: chipsFor(ledger, order),
       bridge: this.bridgeText, partial: this.buffer.join(' '), transcript: this.transcript,
-      model: this.model, rewriteMs: this.rewriteMs, rewriting: this.rewriting,
-      error: this.error, keptReason: '',
+      model: this.model, rewriteMs: this.rewriteMs, rewriting: this.rewriting, error: this.error, keptReason: '',
     };
   }
 
@@ -116,6 +116,7 @@ export class Session {
     this.maybeRewrite();
   }
 
+  addFinalSentence(text: string): void { const parts = text.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean); if (parts.length > 0) this.finalSpoken = [...this.finalSpoken, ...parts].slice(-3); }
   stop(): void {}
 
   private markCompleted(): void {
@@ -148,8 +149,7 @@ export class Session {
     const delay = this.deps.offScriptDelayMs ?? OFF_SCRIPT_DELAY_MS;
     const cooldown = this.deps.cooldownMs ?? COOLDOWN_MS;
     const sustained = this.offSince !== null && now - this.offSince >= delay;
-    const drift =
-      this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
+    const drift = this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
     if ((!sustained && !drift) || now - this.lastRewriteAt < cooldown) return;
     this.offSince = null;
     this.lastRewriteAt = now;
@@ -162,14 +162,14 @@ export class Session {
   private async bridge(): Promise<void> {
     const nextId = this.order[0];
     const next = this.ledger.points.find((point) => point.id === nextId);
-    if (!next) return;
+    if (!next || next.text.trim().split(/\s+/).filter(Boolean).length < 5) return;
     this.rewriting = true;
     this.error = '';
     const started = this.nowMs();
     try {
       const outcome = await (this.deps.bridgeFn ?? requestBridge)({
         ledger: this.ledger,
-        spoken: this.ledger.spoken,
+        spoken: this.finalSpoken.length > 0 ? this.finalSpoken : this.ledger.spoken,
         nextText: next.text,
       });
       this.rewriting = false;
