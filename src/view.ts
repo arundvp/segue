@@ -30,6 +30,7 @@ export interface SessionState {
   transcript: string[];
   missed: string[];
   events: string[];
+  originals: Map<string, string>;
 }
 
 export const FROZEN_COUNT = 2;
@@ -93,6 +94,7 @@ export interface SessionStateParts {
   error: string;
   keptReason: string;
   caughtUpMs: number | null;
+  originals: Map<string, string>;
 }
 
 export function sessionStateFor(parts: SessionStateParts): SessionState {
@@ -109,6 +111,7 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
     partial: parts.buffer.join(' '),
     transcript: parts.transcript,
     events: parts.events,
+    originals: parts.originals,
     model: parts.model,
     rewriteMs: parts.rewriteMs,
     rewriting: parts.rewriting,

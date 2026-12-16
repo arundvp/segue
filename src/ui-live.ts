@@ -1,0 +1,246 @@
+import { Session } from './session.ts';
+import type { PointInput } from './ledger.ts';
+import type { SessionState } from './view.ts';
+import { startMic, type Mic } from './sources/mic.ts';
+import { startWhisper, type Whisper } from './sources/whisper.ts';
+import { startStream, type Stream } from './sources/stream.ts';
+import { byId } from './ui-dom.ts';
+import { convertEvent, type ActivityEntry } from './ui-format.ts';
+import { renderLive } from './ui-render.ts';
+import { DEMO_POINTS, DEMO_TARGET_SEC } from './ui-demo.ts';
+
+export interface LiveController {
+  start(points: PointInput[], targetSec: number, demo?: boolean): void;
+}
+
+const DEMO_LINES = DEMO_POINTS.map((point) => point.text.split(/\s+/).filter(Boolean));
+
+function plainSpeechError(message: string): string {
+  if (message.includes('not-allowed') || message.includes('service-not-allowed')) {
+    return 'Microphone permission was blocked. Allow it in Chrome and try again.';
+  }
+  if (message === 'no-speech') return 'No speech was heard. Check your microphone and try again.';
+  if (message.includes('network')) return 'Chrome’s speech service could not be reached.';
+  return 'Speech input problem: ' + message;
+}
+
+function plainStateError(message: string): string {
+  return message.replace(/^bridge rejected:\s*/i, 'Bridge not shown: ').replace(/_/g, ' ');
+}
+
+export function mountLive(onStop: () => void): LiveController {
+  let session: Session | null = null;
+  let mic: Mic | Whisper | Stream | null = null;
+  let timer: number | null = null;
+  let speechError = '';
+  let micStatus = '';
+  let quiet = 0;
+  let finished = false;
+  let demoLine = 0;
+  let demoWord = 0;
+  let saidAt = new Map<string, number>();
+  let activity: ActivityEntry[] = [];
+  let eventCount = 0;
+  let lastRawState = '';
+  let lastKeptReason = '';
+
+  const addActivity = (text: string): void => {
+    activity.unshift({ time: new Date().toISOString().slice(11, 19), text });
+  };
+
+  const trackActivity = (state: SessionState): void => {
+    const rawState = state.ledger.state;
+    if (lastRawState === '') {
+      lastRawState = rawState;
+      console.log('[segue] state ' + rawState);
+    } else if (rawState !== lastRawState) {
+      lastRawState = rawState;
+      console.log('[segue] state ' + rawState);
+      addActivity(rawState === 'ON_SCRIPT' ? 'Back on script' : rawState === 'SKIPPED' ? 'You skipped ahead' : 'You went off script');
+    }
+    if (state.events.length > eventCount) {
+      const fresh = state.events.slice(0, state.events.length - eventCount);
+      eventCount = state.events.length;
+      const entries = fresh.map((raw) => {
+        console.log('[segue] event ' + raw);
+        return convertEvent(raw, state);
+      });
+      activity = [...entries, ...activity];
+    }
+    if (state.keptReason && state.keptReason !== lastKeptReason) {
+      console.log('[segue] ' + state.keptReason);
+    }
+    lastKeptReason = state.keptReason;
+  };
+
+  const currentError = (state: SessionState): string => {
+    if (speechError) return speechError;
+    if (state.error) return plainStateError(state.error);
+    if (quiet >= 6) return 'No speech detected yet. Check Chrome’s microphone permission and selected input.';
+    return '';
+  };
+
+  const render = (): void => {
+    if (!session) return;
+    const state = session.state;
+    for (const chip of state.chips) {
+      if (chip.state === 'said' && !saidAt.has(chip.id)) saidAt.set(chip.id, state.ledger.elapsedSec);
+    }
+    trackActivity(state);
+    renderLive({ state, saidAt, activity, micStatus, finished, errorText: currentError(state) });
+  };
+
+  const clearTimers = (): void => {
+    if (timer !== null) {
+      window.clearInterval(timer);
+      timer = null;
+    }
+    mic?.stop();
+    mic = null;
+  };
+
+  const finish = (active: Session): void => {
+    finished = true;
+    clearTimers();
+    active.stop();
+    console.log('[segue] state TIME UP');
+    addActivity('Time is up');
+    render();
+  };
+
+  const startSpeech = async (active: Session): Promise<void> => {
+    const onWords = (words: string[]): void => {
+      if (session !== active || finished || words.length === 0) return;
+      quiet = 0;
+      speechError = '';
+      active.hear(words);
+      render();
+    };
+    const onError = (message: string): void => {
+      if (session !== active || finished) return;
+      speechError = plainSpeechError(message);
+      render();
+    };
+    const onFinalSentence = (text: string): void => {
+      if (session !== active || finished) return;
+      active.addFinalSentence(text);
+      render();
+    };
+    const onStatus = (status: string): void => {
+      if (session !== active || finished) return;
+      micStatus = status;
+      render();
+    };
+    try {
+      const response = await fetch('/config');
+      if (!response.ok) throw new Error('settings request failed (' + response.status + ')');
+      const config = (await response.json()) as { speechSource?: string; speechLang?: string };
+      if (session !== active || finished) return;
+      const source = config.speechSource === 'whisper'
+        ? await startWhisper({ onWords, onError })
+        : config.speechSource === 'local'
+          ? await startStream({ onWords, onError })
+          : startMic({ onWords, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-IN');
+      if (session !== active || finished) {
+        source.stop();
+        return;
+      }
+      mic = source;
+    } catch (thrown) {
+      if (session !== active || finished) return;
+      speechError = plainSpeechError(thrown instanceof Error ? thrown.message : String(thrown));
+      render();
+    }
+  };
+
+  const demoTick = (active: Session): void => {
+    active.tick(1);
+    if (demoLine < DEMO_LINES.length) {
+      const words = DEMO_LINES[demoLine];
+      const batch = words.slice(demoWord, demoWord + 3);
+      demoWord += batch.length;
+      if (batch.length > 0) active.hear(batch);
+      if (demoWord >= words.length) {
+        active.addFinalSentence(words.join(' '));
+        demoLine += 1;
+        demoWord = 0;
+      }
+    }
+    if (active.state.ledger.targetSec - active.state.ledger.elapsedSec <= 0) {
+      finish(active);
+      return;
+    }
+    render();
+  };
+
+  const start = (points: PointInput[], targetSec: number, demoMode = false): void => {
+    clearTimers();
+    session?.stop();
+    session = null;
+    speechError = '';
+    micStatus = '';
+    quiet = 0;
+    finished = false;
+    demoLine = 0;
+    demoWord = 0;
+    saidAt = new Map();
+    activity = [];
+    eventCount = 0;
+    lastRawState = '';
+    lastKeptReason = '';
+    const active = demoMode ? new Session(DEMO_POINTS, DEMO_TARGET_SEC) : new Session(points, targetSec);
+    session = active;
+    byId('setup-screen').hidden = true;
+    byId('site-head').hidden = true;
+    byId('live-screen').hidden = false;
+    byId('error').textContent = '';
+    byId('bridge-card').hidden = true;
+    render();
+    if (demoMode) {
+      timer = window.setInterval(() => {
+        if (session === active) demoTick(active);
+      }, 1000);
+      return;
+    }
+    timer = window.setInterval(() => {
+      if (session !== active) return;
+      if (finished) {
+        render();
+        return;
+      }
+      active.tick(1);
+      const state = active.state;
+      if (state.ledger.targetSec - state.ledger.elapsedSec <= 0) {
+        finish(active);
+        return;
+      }
+      if (state.transcript.length === 0 && !state.partial) quiet += 1;
+      render();
+    }, 1000);
+    void startSpeech(active);
+  };
+
+  byId('cut').addEventListener('click', () => {
+    if (!session || finished) return;
+    session.cutTarget(60);
+    console.log('[segue] cut target by 60 seconds');
+    render();
+  });
+
+  byId('stop').addEventListener('click', () => {
+    clearTimers();
+    session?.stop();
+    session = null;
+    finished = false;
+    byId('live-screen').hidden = true;
+    byId('setup-screen').hidden = false;
+    byId('site-head').hidden = false;
+    byId('error').textContent = '';
+    byId('clock').textContent = '--:--';
+    byId('clock-sub').textContent = '';
+    byId('clock-progress-bar').style.width = '0%';
+    onStop();
+  });
+
+  return { start };
+}

@@ -1,0 +1,9 @@
+export function byId<T extends HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) throw new Error('missing element #' + id);
+  return element as T;
+}
+
+export function setText(id: string, text: string): void {
+  byId(id).textContent = text;
+}

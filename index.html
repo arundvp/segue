@@ -4,53 +4,236 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Segue</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
-      body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 60rem; padding: 1.5rem; }
-      header { display: flex; gap: 2rem; align-items: baseline; flex-wrap: wrap; }
-      #clock { font-size: 2rem; font-variant-numeric: tabular-nums; }
-      #served, #status, #mic { font-size: 0.9rem; }
-      section { border-top: 1px solid #999; padding: 0.75rem 0; }
-      section h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 0.25rem; }
-      #spoken { max-height: 12rem; overflow-y: auto; }
-      #spoken p, #bridge p, #frozen p, #planned p { margin: 0 0 0.25rem; }
-      #bridge p { font-size: 1.05rem; font-style: italic; padding-left: 0.75rem; border-left: 3px solid #666; }
-      #frozen p { font-size: 1.4rem; }
-      #chips { display: flex; gap: 0.5rem; flex-wrap: wrap; padding: 0.75rem 0; }
-      .chip { border: 1px solid #999; padding: 0.15rem 0.5rem; font-size: 0.85rem; }
-      form { display: grid; gap: 0.75rem; max-width: 40rem; }
-      textarea, input, button { font: inherit; }
+      :root {
+        --bg: #0B0C0E;
+        --rail: #101215;
+        --border: #23262B;
+        --border-strong: #2E3238;
+        --outline: #4A4F57;
+        --text: #F4F1EA;
+        --current: #FFFFFF;
+        --secondary: #D6D2CA;
+        --muted: #A8A49C;
+        --spoken: #8E8A83;
+        --accent: #F2B544;
+        --green: #8FD3B0;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+      body { font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.5; }
       [hidden] { display: none !important; }
-      #error { color: #900; }
+      button, input, textarea { font: inherit; }
+      button { cursor: pointer; }
+      button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .site-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 28px; border-bottom: 1px solid var(--border); }
+      .brand { font-weight: 700; font-size: 20px; letter-spacing: -0.02em; color: var(--current); }
+      .tagline { color: var(--muted); font-size: 14px; text-align: right; }
+      .section-label { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 10px; }
+      .alert { margin: 14px 28px 0; padding: 12px 18px; border: 1px solid rgba(255, 130, 110, 0.45); background: rgba(255, 130, 110, 0.09); color: #FFC3B8; border-radius: 14px; }
+      .alert:empty { display: none; }
+      .setup-grid { max-width: 1560px; margin: 0 auto; padding: 34px 28px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+      .script-card, .rail-card, .setup-card { background: var(--rail); border: 1px solid var(--border); border-radius: 18px; padding: 24px; }
+      .script-card h1 { font-size: 44px; line-height: 1.12; letter-spacing: -0.03em; margin: 0 0 8px; color: var(--current); }
+      .help { color: var(--secondary); margin: 0 0 22px; font-size: 15px; }
+      .script-list { display: flex; flex-direction: column; gap: 10px; }
+      .point-row { display: flex; align-items: flex-start; gap: 8px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 24px; padding: 5px 8px 5px 5px; }
+      .point-row:focus-within { border-color: var(--accent); }
+      .point-row .point-text { flex: 1; min-height: 44px; background: transparent; border: 0; color: var(--text); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 18px; line-height: 1.35; padding: 10px 12px; resize: vertical; border-radius: 22px; }
+      .star-btn { width: 44px; height: 44px; min-width: 44px; border-radius: 50%; border: 1px solid var(--outline); background: transparent; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+      .star-btn[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); background: rgba(242, 181, 68, 0.12); }
+      .star-btn[aria-pressed='true'] svg { fill: var(--accent); stroke: var(--accent); }
+      .script-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; flex-wrap: wrap; }
+      .summary { color: var(--muted); font-size: 14px; }
+      .setup-rail { display: flex; flex-direction: column; gap: 18px; }
+      .field-label { display: block; color: var(--secondary); font-size: 14px; margin-bottom: 8px; }
+      .minutes-wrap { position: relative; }
+      .minutes-input { width: 100%; min-height: 44px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); padding: 0 62px 0 18px; font-size: 16px; }
+      .minutes-unit { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; }
+      .mic-row { display: flex; align-items: center; gap: 14px; }
+      .meter { display: flex; align-items: flex-end; gap: 3px; height: 28px; width: 72px; }
+      .meter span { flex: 1; height: 100%; background: var(--accent); border-radius: 3px; transform-origin: bottom; transform: scaleY(0.12); transition: transform 80ms linear; opacity: 0.9; }
+      .mic-status { color: var(--secondary); font-size: 14px; }
+      .btn { min-height: 44px; border-radius: 999px; border: 1px solid var(--outline); background: transparent; color: var(--text); padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 600; text-decoration: none; }
+      .btn:hover { border-color: var(--secondary); }
+      .btn-primary { background: var(--accent); border-color: var(--accent); color: #14110b; }
+      .btn-primary:hover { background: #ffc65c; border-color: #ffc65c; }
+      .btn-lg { min-height: 56px; width: 100%; font-size: 16px; }
+      .btn-outline { width: 100%; }
+      .btn-small { padding: 0 14px; font-size: 13px; }
+      .footer-note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; }
+      .live-top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; padding: 14px 28px; background: var(--rail); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+      .clock-block { display: flex; flex-direction: column; gap: 6px; min-width: 240px; }
+      .clock-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+      .clock { font-size: 40px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--current); letter-spacing: -0.02em; }
+      .clock-sub { color: var(--muted); font-size: 14px; }
+      .progress { width: 100%; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+      .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 300ms linear; }
+      .pill { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--bg); color: var(--secondary); font-size: 13px; white-space: nowrap; }
+      .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(143, 211, 176, 0.18); }
+      .top-actions { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+      .live-grid { max-width: 1560px; margin: 0 auto; padding: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+      .stage-column { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+      .last-spoken { min-height: 30px; color: var(--muted); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 20px; line-height: 1.4; }
+      .bridge-card { background: var(--rail); border: 1px solid var(--accent); border-radius: 18px; padding: 18px 22px; }
+      .bridge-card .section-label { color: var(--accent); }
+      #bridge-text { margin: 0; color: var(--current); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-style: italic; font-size: 26px; line-height: 1.35; }
+      .stage-block { padding-top: 2px; }
+      .now-line { color: var(--current); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 46px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+      .next-line { color: var(--secondary); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 32px; line-height: 1.28; }
+      .coming-list { display: flex; flex-direction: column; }
+      .coming-item { padding: 10px 0; border-top: 1px solid var(--border); color: var(--secondary); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 22px; line-height: 1.35; }
+      .coming-item:first-child { border-top: 0; }
+      .coming-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
+      .coming-text { display: block; }
+      .tag { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 10px; margin-right: 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font: 600 12px 'Inter', system-ui, sans-serif; vertical-align: middle; }
+      .counts { color: var(--muted); font: 500 13px 'Inter', system-ui, sans-serif; margin-left: 8px; white-space: nowrap; }
+      .dropped-text { text-decoration: line-through; color: var(--spoken); }
+      .dropped-note { display: block; margin-top: 4px; color: var(--muted); font: 400 13px 'Inter', system-ui, sans-serif; text-decoration: none; }
+      .empty-note { color: var(--muted); font-size: 14px; margin: 0; }
+      .live-rail { display: flex; flex-direction: column; gap: 0; }
+      .rail-card { margin-bottom: 18px; }
+      .must-list, .activity-list { display: flex; flex-direction: column; }
+      .must-item { display: flex; gap: 10px; padding: 11px 0; border-top: 1px solid var(--border); }
+      .must-item:first-child { border-top: 0; padding-top: 0; }
+      .must-icon { width: 20px; height: 20px; min-width: 20px; margin-top: 2px; color: var(--muted); }
+      .must-item[data-state='said'] .must-icon, .must-item[data-state='said'] .must-label { color: var(--green); }
+      .must-item[data-state='scheduled'] .must-icon { color: var(--accent); }
+      .must-item[data-state='at risk'] .must-icon { color: var(--muted); }
+      .must-body { min-width: 0; }
+      .must-text { color: var(--text); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 15px; line-height: 1.35; }
+      .must-label { color: var(--muted); font-size: 12px; margin-top: 3px; }
+      .activity-card .activity-list { max-height: 320px; overflow-y: auto; padding-right: 4px; }
+      .activity-item { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--secondary); }
+      .activity-item:first-child { border-top: 0; padding-top: 0; }
+      .activity-time { min-width: 58px; color: var(--spoken); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 1px; }
+      .heard-card { background: var(--rail); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; }
+      .heard-now { color: var(--muted); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 16px; min-height: 24px; }
+      .pill[data-state='error'] .pill-dot { background: #FF9B8A; box-shadow: 0 0 0 3px rgba(255, 155, 138, 0.18); }
+      .pill[data-state='reconnecting'] .pill-dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(242, 181, 68, 0.18); }
+      .pill[data-state='stopped'] .pill-dot { background: var(--muted); box-shadow: none; }
+      @media (max-width: 1150px) {
+        .setup-grid, .live-grid { grid-template-columns: 1fr; }
+        .setup-rail, .live-rail { max-width: none; }
+      }
+      @media (max-width: 720px) {
+        .site-head { align-items: flex-start; flex-direction: column; }
+        .tagline { text-align: left; }
+        .script-card h1 { font-size: 34px; }
+        .now-line { font-size: 36px; }
+        .next-line { font-size: 26px; }
+      }
     </style>
   </head>
   <body>
-    <header>
-      <div id="clock">--:--</div>
-      <div id="mic"></div>
-      <div id="status">idle</div>
-      <div id="served"></div>
+    <header id="site-head" class="site-head">
+      <div class="brand">Segue</div>
+      <div class="tagline">The prompter that follows you, not the other way round</div>
     </header>
-    <p id="error" role="alert"></p>
-    <main id="live" hidden>
-      <div id="chips"></div>
-      <section><h2>Events</h2><div id="events"></div></section>
-      <section><h2>Spoken</h2><div id="spoken"></div></section>
-      <section><h2>Missed</h2><div id="missed"></div></section>
-      <section><h2>Bridge</h2><div id="bridge"></div></section>
-      <section><h2>Frozen</h2><div id="frozen"></div></section>
-      <section><h2>Planned</h2><div id="planned"></div></section>
-      <button id="cut" type="button">Cut 60 seconds</button>
-      <button id="stop" type="button">Stop</button>
-    </main>
-    <form id="setup">
-      <label>Bullet points, one per line. Start a line with * for must-say.
-        <textarea id="points" rows="8" required></textarea>
-      </label>
-      <label>Target length in minutes
-        <input id="minutes" type="number" min="1" step="0.5" value="5" required />
-      </label>
-      <button type="submit">Start</button>
-    </form>
+    <div id="error" class="alert" role="alert"></div>
+
+    <section id="setup-screen" class="setup-grid">
+      <div class="script-card">
+        <h1>What are you going to say?</h1>
+        <p class="help">Paste your script or type it in. Star the lines you must not miss.</p>
+        <div id="script-list" class="script-list"></div>
+        <div class="script-foot">
+          <button id="add-point" class="btn btn-small" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Add point
+          </button>
+          <div id="script-summary" class="summary">0 points · 0 must-say · about 0 words</div>
+        </div>
+      </div>
+
+      <aside class="setup-rail">
+        <div class="setup-card">
+          <label class="field-label" for="minutes">Length of your slot</label>
+          <div class="minutes-wrap">
+            <input id="minutes" class="minutes-input" type="number" min="1" step="0.5" value="3" required />
+            <span class="minutes-unit" aria-hidden="true">min</span>
+          </div>
+          <div style="height: 18px"></div>
+          <div class="section-label">Microphone</div>
+          <div class="mic-row">
+            <div id="mic-meter" class="meter" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <span id="mic-status" class="mic-status">Checking microphone…</span>
+          </div>
+        </div>
+        <button id="start" class="btn btn-primary btn-lg" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+          Start speaking
+        </button>
+        <button id="demo" class="btn btn-outline" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7z"/></svg>
+          Watch a demo, no microphone needed
+        </button>
+        <p class="footer-note">Works in desktop Chrome. Chrome's speech service turns your voice into text; Segue does not record or store audio.</p>
+      </aside>
+    </section>
+
+    <section id="live-screen" hidden>
+      <header class="live-top">
+        <div class="brand">Segue</div>
+        <div class="clock-block">
+          <div class="clock-row">
+            <span id="clock" class="clock">--:--</span>
+            <span id="clock-sub" class="clock-sub"></span>
+          </div>
+          <div class="progress"><div id="clock-progress-bar" class="progress-bar"></div></div>
+        </div>
+        <div id="listen-pill" class="pill"><span class="pill-dot"></span><span id="listen-text">Listening</span></div>
+        <div class="top-actions">
+          <button id="cut" class="btn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14M13 6l-6 6 6 6"/></svg>
+            Cut 60 seconds
+          </button>
+          <button id="stop" class="btn" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+            Stop
+          </button>
+        </div>
+      </header>
+      <main class="live-grid">
+        <section class="stage-column">
+          <div id="last-spoken" class="last-spoken"></div>
+          <section id="bridge-card" class="bridge-card" hidden>
+            <div class="section-label">Bridge back</div>
+            <p id="bridge-text"></p>
+          </section>
+          <section class="stage-block">
+            <div class="section-label">Now</div>
+            <div id="now-line" class="now-line"></div>
+          </section>
+          <section class="stage-block">
+            <div class="section-label">Next · locked</div>
+            <div id="next-line" class="next-line"></div>
+          </section>
+          <section class="stage-block">
+            <div class="section-label">Coming up</div>
+            <div id="coming-list" class="coming-list"></div>
+          </section>
+        </section>
+        <aside class="live-rail">
+          <section class="rail-card">
+            <div class="section-label">Must say</div>
+            <div id="must-list" class="must-list"></div>
+          </section>
+          <section class="rail-card activity-card">
+            <div class="section-label">Activity</div>
+            <div id="activity-list" class="activity-list"></div>
+          </section>
+          <section class="heard-card">
+            <div class="section-label">Heard just now</div>
+            <div id="heard-now" class="heard-now"></div>
+          </section>
+        </aside>
+      </main>
+    </section>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

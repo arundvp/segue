@@ -77,7 +77,7 @@ export class SessionBase {
     return sessionStateFor({
       ledger: this.ledger, order: this.order, frozen: this.frozen, missedIds: this.missedIds,
       shortened: this.shortened, bridge: this.bridgeText, buffer: this.buffer,
-      transcript: this.transcript, events: this.events, model: this.model, rewriteMs: this.rewriteMs,
+      transcript: this.transcript, events: this.events, originals: this.originals, model: this.model, rewriteMs: this.rewriteMs,
       rewriting: this.rewriting, error: this.error, keptReason: this.keptReason, caughtUpMs: this.caughtUpMs,
     });
   }
