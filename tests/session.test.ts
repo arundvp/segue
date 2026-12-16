@@ -83,6 +83,15 @@ describe('Session', () => {
     expect(session.state.ledger.state).toBe('OFF_SCRIPT');
   });
 
+  it('advances Frozen and Planned as scheduled points are said', () => {
+    const session = new Session(points, 60, quick);
+    session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    expect(session.state.frozen).toEqual(['alpha beta', 'gamma delta']);
+    session.hear(['alpha', 'beta']);
+    expect(session.state.frozen).toEqual(['gamma delta', 'epsilon omega']);
+    expect(session.state.planned).toEqual([{ id: 'p4', text: 'eta theta' }]);
+  });
+
   it('collects missed script words', () => {
     const session = new Session(points, 60, quick);
     session.hear(['alpha', 'epsilon', 'omega']);

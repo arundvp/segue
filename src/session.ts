@@ -21,7 +21,7 @@ import {
 import { requestBridge, schedule, shouldRewrite, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
-import { chipsFor, plannedForDisplay, repeatsPoint, FROZEN_COUNT, type SessionState } from './view.ts';
+import { chipsFor, plannedForDisplay, repeatsPoint, nextOrder, frozenTexts, FROZEN_COUNT, type SessionState } from './view.ts';
 
 export interface SessionDeps {
   now?: () => number;
@@ -122,11 +122,11 @@ export class Session {
   private markCompleted(): void {
     const { said, missing } = this.coverage.completion(this.ledger, this.align.matched);
     for (const id of said) this.ledger = markSaid(this.ledger, id);
+    if (said.length > 0 && this.order.length > 0) { this.order = nextOrder(this.order, this.ledger); this.frozen = frozenTexts(this.order, this.ledger); this.ledger = setFrozenLines(this.ledger, this.frozen); }
     if (pendingPoints(this.ledger).length === 0) this.bridgeText = '';
     const fresh = missing.filter((word) => !this.missed.includes(word));
     if (fresh.length > 0) this.missed = [...this.missed, ...fresh].slice(-100);
   }
-
   private measure(): void {
     if (this.spokenWords < MIN_WORDS_FOR_PACE || this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE) return;
     const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;

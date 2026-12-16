@@ -63,3 +63,12 @@ export function repeatsPoint(bridge: string, nextText: string): boolean {
   }
   return text.endsWith(nextWords.join(' '));
 }
+
+export function nextOrder(order: string[], ledger: Ledger): string[] {
+  const pending = new Set(ledger.points.filter((point) => point.status === 'pending').map((point) => point.id));
+  return order.filter((id) => pending.has(id));
+}
+
+export function frozenTexts(order: string[], ledger: Ledger): string[] {
+  return order.slice(0, FROZEN_COUNT).map((id) => ledger.points.find((point) => point.id === id)?.text ?? '');
+}
