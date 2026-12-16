@@ -1,5 +1,5 @@
 import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
-import { checkBridge, type Schedule } from './verifier.ts';
+import { checkBridge, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
 
 export function schedule(ledger: Ledger): Schedule {
   const budget = wordBudget(ledger);
@@ -83,4 +83,86 @@ export async function requestBridge(input: {
   const reply = (await response.json()) as BridgeReply;
   const verdict = checkBridge(reply.text, input.ledger, input.spoken);
   return { ...reply, ok: verdict === 'pass', failure: verdict === 'pass' ? undefined : verdict };
+}
+export interface CatchUpReply {
+  candidate: CatchUpCandidate;
+  model: string;
+  ttftMs: number;
+  totalMs: number;
+  outputTokens: number;
+}
+
+export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number): string {
+  return [
+    'Shorten the remaining teleprompter points so the speaker can catch up to the clock.',
+    'Word budget: ' + budget + ' words total.',
+    'Points (id | must-say | words | text):',
+    ...points.map((point) => point.id + ' | ' + (point.must ? 'must-say' : 'optional') + ' | ' + point.words + ' | ' + point.text),
+    'Reply with one line per point in one of these forms:',
+    'p3| shortened sentence',
+    'drop| p5',
+    'Rules:',
+    '- Keep the speaker\'s own words where possible.',
+    '- Keep every number and name from the original point.',
+    '- Never add facts, names or numbers.',
+    '- At most 22 words per shortened line.',
+    '- The total words across shortened lines must be at or under the budget.',
+    '- Never drop a must-say point.',
+    '- Reply with the lines only.',
+  ].join('\n');
+}
+
+export function parseCatchUpReply(text: string): CatchUpCandidate {
+  const lines: CatchUpCandidate['lines'] = [];
+  const drops: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('`')) continue;
+    const match = /^([A-Za-z0-9_-]+)\s*\|\s*(.*)$/.exec(line);
+    if (!match) continue;
+    const id = match[1].trim();
+    const rest = match[2].trim();
+    if (id.toLowerCase() === 'drop') {
+      for (const token of rest.split(/[\s,]+/).filter(Boolean)) drops.push(token);
+    } else if (rest) {
+      lines.push({ id, text: rest });
+    }
+  }
+  return { lines, drops };
+}
+
+export function tokensPerSecond(outputTokens: number, totalMs: number): number {
+  return totalMs > 0 ? Math.round((outputTokens / (totalMs / 1000)) * 10) / 10 : 0;
+}
+
+export async function requestCatchUpCandidate(input: {
+  points: CatchUpPoint[];
+  budget: number;
+  planUrl?: string;
+  signal?: AbortSignal;
+}): Promise<CatchUpReply> {
+  const response = await fetch(input.planUrl ?? '/plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: buildCatchUpPrompt(input.points, input.budget) }),
+    signal: input.signal,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error('catch-up request failed (' + response.status + ')' + (detail ? ': ' + detail : ''));
+  }
+  const reply = (await response.json()) as {
+    text: string;
+    model: string;
+    ttftMs: number;
+    totalMs: number;
+    outputTokens?: number;
+  };
+  return {
+    candidate: parseCatchUpReply(reply.text),
+    model: reply.model,
+    ttftMs: reply.ttftMs,
+    totalMs: reply.totalMs,
+    outputTokens: reply.outputTokens ?? 0,
+  };
 }

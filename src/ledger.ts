@@ -69,6 +69,11 @@ export function markDropped(ledger: Ledger, id: string): Ledger {
   return withPointStatus(ledger, id, 'dropped');
 }
 
+export function setPointText(ledger: Ledger, id: string, text: string): Ledger {
+  if (!ledger.points.some((point) => point.id === id)) throw new Error('Unknown point id: ' + id);
+  return { ...ledger, points: ledger.points.map((point) => (point.id === id ? { ...point, text } : point)) };
+}
+
 export function pendingPoints(ledger: Ledger): Point[] {
   return ledger.points.filter((point) => point.status === 'pending');
 }

@@ -83,10 +83,9 @@ export function startUi(): void {
     const done = state.ledger.points.length > 0 && state.ledger.points.every((point) => point.status !== 'pending');
     clock.textContent = formatClock(remaining);
     const label = done ? 'ALL POINTS COVERED' : state.ledger.state;
-    status.textContent = (remaining <= 0 ? 'TIME UP · ' : '') + label + (state.rewriting ? ' · rewriting' : '');
-    served.textContent = state.model
-      ? state.model + ' · ' + state.rewriteMs + ' ms' + (state.keptReason ? ' · ' + state.keptReason : '')
-      : '';
+    const notes = [state.rewriting ? 'rewriting' : '', state.caughtUpMs !== null ? 'caught up in ' + state.caughtUpMs + ' ms' : '', state.keptReason].filter(Boolean);
+    status.textContent = (remaining <= 0 ? 'TIME UP · ' : '') + label + (notes.length ? ' · ' + notes.join(' · ') : '');
+    served.textContent = state.model ? state.model + ' · ' + state.rewriteMs + ' ms' : '';
     error.textContent = speechError || state.error || (quiet >= 6
       ? 'No speech detected yet. Check Chrome’s microphone permission and selected input.'
       : '');
@@ -94,7 +93,7 @@ export function startUi(): void {
     fill(missedZone, state.missed);
     fill(bridgeZone, state.bridge ? [state.bridge] : []);
     fill(frozenZone, state.frozen);
-    fill(plannedZone, done && state.planned.length === 0 ? ['All points covered.'] : state.planned.map((line) => line.id + ' · ' + line.text));
+    fill(plannedZone, done && state.planned.length === 0 ? ['All points covered.'] : state.planned.map((line) => line.id + ' · ' + line.text + (line.shortened ? ' · shortened' : '')));
     renderChips(state);
   };
 

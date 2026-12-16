@@ -10,7 +10,10 @@ export class Coverage {
   private byPoint = new Map<string, number[]>();
   private covered = new Set<number>();
 
-  constructor(private script: ScriptWord[]) {
+  private script: ScriptWord[];
+
+  constructor(script: ScriptWord[]) {
+    this.script = script;
     script.forEach((word, index) => {
       const list = this.byPoint.get(word.pointId) ?? [];
       list.push(index);

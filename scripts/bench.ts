@@ -11,7 +11,13 @@ import {
   type PointInput,
 } from '../src/ledger.ts';
 import { alignWord, buildScript, initialAlignState } from '../src/aligner.ts';
-import { schedule, shouldRewrite } from '../src/planner.ts';
+import { buildCatchUpPrompt, parseCatchUpReply, schedule, shouldRewrite, type CatchUpReply } from '../src/planner.ts';
+import type { CatchUpPoint } from '../src/verifier.ts';
+import { plan } from '../server/index.ts';
+import { CATCH_UP_CHECKS, runCatchUpScenario, summarizeCatchUp, type CatchUpBenchRow } from './catchup-bench.ts';
+
+export { CATCH_UP_CHECKS, runCatchUpScenario, summarizeCatchUp, stubCatchUpReply, checkCatchUpCandidate } from './catchup-bench.ts';
+export type { CatchUpBenchRow, CatchUpSummary, CatchUpCandidateRow } from './catchup-bench.ts';
 import {
   checkBudget,
   checkDrop,
@@ -144,6 +150,28 @@ async function main(): Promise<void> {
 
   writeFileSync(fileURLToPath(new URL('../results.csv', import.meta.url)), toCsv(rows));
   console.log('wrote ' + rows.length + ' rows to results.csv');
+
+  const apiKey = process.env.FIREWORKS_API_KEY;
+  const modelFn = apiKey
+    ? async (input: { points: CatchUpPoint[]; budget: number }): Promise<CatchUpReply> => {
+        const prompt = buildCatchUpPrompt(input.points, input.budget);
+        const result = await plan({ prompt, apiKey, fetchImpl: fetch, now: () => performance.now() });
+        return {
+          candidate: parseCatchUpReply(result.text), model: result.model,
+          ttftMs: result.ttftMs, totalMs: result.totalMs, outputTokens: result.outputTokens,
+        };
+      }
+    : undefined;
+  const catchUpRows: CatchUpBenchRow[] = [];
+  for (const fixture of fixtures) {
+    const row = await runCatchUpScenario(fixture, { catchUpFn: modelFn });
+    catchUpRows.push(row);
+    console.log(row.scenario + '/slow catch-up: ' + (row.applied ? 'applied in ' + row.ms_to_verified + ' ms' : row.reason));
+  }
+  const summary = summarizeCatchUp(catchUpRows);
+  console.log('catch-up applied: ' + summary.applied + '/' + summary.scenarios);
+  console.log('check pass rates: ' + CATCH_UP_CHECKS.map((check) => check + ' ' + Math.round(summary.check_rates[check] * 100) + '%').join(', '));
+  console.log('trigger to verified rewrite: median ' + summary.median_ms + ' ms, slowest ' + summary.slowest_ms + ' ms');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

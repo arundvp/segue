@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Session } from '../src/session';
 import { checkBridge } from '../src/verifier';
-import type { BridgeOutcome } from '../src/planner';
+import type { BridgeOutcome, CatchUpReply } from '../src/planner';
 
 const fixture = (id: string) =>
   JSON.parse(
@@ -21,19 +21,33 @@ const bridge: BridgeOutcome = {
   ok: true,
 };
 
-function run(id: string, variant: string) {
+const failCatchUp = async (): Promise<CatchUpReply> => ({
+  candidate: { lines: [], drops: [] },
+  model: 'stub', ttftMs: 1, totalMs: 2, outputTokens: 0,
+});
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function run(id: string, variant: string) {
   const talk = fixture(id);
   const session = new Session(talk.points, talk.targetSec, {
     offScriptDelayMs: 0,
     cooldownMs: 0,
     bridgeFn: async () => bridge,
+    catchUpFn: failCatchUp,
+    log: () => {},
   });
   const variantData = talk.variants[variant];
   const wpm = 150 * (variantData.wpmFactor ?? 1);
   const words = variantData.transcript.split(/\s+/).filter(Boolean);
+  let caughtUp = 0;
   for (const word of words) {
     session.hear([word]);
     session.tick(60 / wpm);
+    if (session.catchUpCount > caughtUp) {
+      caughtUp = session.catchUpCount;
+      await flush();
+    }
     if (session.state.ledger.frozenLines.length > 0) break;
   }
   return { session, talk };
@@ -42,8 +56,8 @@ function run(id: string, variant: string) {
 describe('full session over every fixture and variant', () => {
   for (const id of ids) {
     for (const variant of variants) {
-      it(id + '/' + variant + ' produces a schedule', () => {
-        const { session } = run(id, variant);
+      it(id + '/' + variant + ' produces a schedule', async () => {
+        const { session } = await run(id, variant);
         const state = session.state;
         expect(state.ledger.frozenLines.length).toBeGreaterThan(0);
         const scheduled = [...state.frozen, ...state.planned.map((line) => line.id)];
@@ -58,14 +72,14 @@ describe('full session over every fixture and variant', () => {
   }
 
   it('tangent asks for a bridge and shows it', async () => {
-    const { session } = run('talk-1', 'tangent');
+    const { session } = await run('talk-1', 'tangent');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.state.bridge).toContain('detour');
     expect(checkBridge(session.state.bridge, session.state.ledger, session.state.ledger.spoken)).toBe('pass');
   });
 
-  it('skip lists the passed must-say point by its text and nothing else', () => {
-    const { session, talk } = run('talk-1', 'skip');
+  it('skip lists the passed must-say point by its text and nothing else', async () => {
+    const { session, talk } = await run('talk-1', 'skip');
     expect(session.state.missed).toContain(talk.points[4].text);
     for (const text of session.state.missed) {
       const point = talk.points.find((candidate: { text: string }) => candidate.text === text);
@@ -73,18 +87,21 @@ describe('full session over every fixture and variant', () => {
     }
   });
 
-  it('slow drops optional points instead of shortening them', () => {
-    const { session, talk } = run('talk-1', 'slow');
+  it('slow drops optional points when no catch-up rewrite passes', async () => {
+    const { session, talk } = await run('talk-1', 'slow');
     const scheduled = session.state.frozen.length + session.state.planned.length;
     expect(scheduled).toBeLessThan(talk.points.length);
+    expect(session.state.keptReason).toContain('kept original');
   });
 
-  it('a perfect read keeps the initial schedule', () => {
+  it('a perfect read keeps the initial schedule', async () => {
     const talk = fixture('talk-1');
     const session = new Session(talk.points, talk.targetSec, {
       offScriptDelayMs: 0,
       cooldownMs: 0,
       bridgeFn: async () => bridge,
+      catchUpFn: failCatchUp,
+      log: () => {},
     });
     const before = [...session.state.ledger.frozenLines];
     for (const word of talk.points.map((p: { text: string }) => p.text).join(' ').split(/\s+/)) {

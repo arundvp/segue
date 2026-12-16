@@ -11,6 +11,7 @@ export interface Chip {
 export interface PlannedLine {
   id: string;
   text: string;
+  shortened?: boolean;
 }
 
 export interface SessionState {
@@ -23,6 +24,7 @@ export interface SessionState {
   rewriting: boolean;
   error: string;
   keptReason: string;
+  caughtUpMs: number | null;
   bridge: string;
   partial: string;
   transcript: string[];
@@ -31,10 +33,12 @@ export interface SessionState {
 
 export const FROZEN_COUNT = 2;
 
-export function plannedForDisplay(order: string[], ledger: Ledger): PlannedLine[] {
+export function plannedForDisplay(order: string[], ledger: Ledger, shortened: Set<string> = new Set()): PlannedLine[] {
   return order.slice(FROZEN_COUNT).map((id) => {
     const point = ledger.points.find((candidate) => candidate.id === id);
-    return { id, text: point?.text ?? '' };
+    const line: PlannedLine = { id, text: point?.text ?? '' };
+    if (shortened.has(id)) line.shortened = true;
+    return line;
   });
 }
 
