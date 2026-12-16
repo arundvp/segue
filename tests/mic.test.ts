@@ -44,6 +44,16 @@ describe('startMic', () => {
     expect(onWords.mock.calls).toEqual([[['hello']], [['world']]]);
   });
 
+  it('emits a word once when Chrome moves it between interim results', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hello how'), interimResult('are you')], resultIndex: 0 });
+    r.onresult?.({ results: [interimResult('hello how are'), interimResult('you')], resultIndex: 0 });
+    r.onresult?.({ results: [finalResult('hello how are you')], resultIndex: 0 });
+    expect(onWords.mock.calls).toEqual([[['hello', 'how', 'are', 'you']]]);
+  });
+
   it('handles the exact Chrome revision sequence without emitting revised words', () => {
     const onWords = vi.fn();
     startMic({ onWords }, FakeRecognition as RecognitionCtor);

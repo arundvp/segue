@@ -46,42 +46,29 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
     recognition.interimResults = true;
     recognition.lang = lang;
 
-    interface ResultState {
-      emitted: string[];
-      prev: string[];
-      final: boolean;
-    }
-    const states = new Map<number, ResultState>();
+    let emitted = 0;
+    let previous: string[] = [];
 
     recognition.onresult = (event) => {
-      const fresh: string[] = [];
-      const start = event.resultIndex ?? 0;
-      for (let i = start; i < event.results.length; i += 1) {
+      const finalWords: string[] = [];
+      const interimWords: string[] = [];
+      for (let i = 0; i < event.results.length; i += 1) {
         const result = event.results[i];
         const words = result[0].transcript.split(/\s+/).filter(Boolean);
-        const state = states.get(i) ?? { emitted: [], prev: [], final: false };
-        if (state.final) continue;
-        if (result.isFinal) {
-          const remaining = words.slice(state.emitted.length);
-          state.emitted = [...state.emitted, ...remaining];
-          state.final = true;
-          state.prev = [];
-          states.set(i, state);
-          fresh.push(...remaining);
-          continue;
-        }
-        const stable: string[] = [];
-        for (let p = state.emitted.length; p < words.length; p += 1) {
-          if (p < state.prev.length && words[p] === state.prev[p]) stable.push(words[p]);
-          else break;
-        }
-        if (stable.length > 0) {
-          state.emitted = [...state.emitted, ...stable];
-          fresh.push(...stable);
-        }
-        state.prev = words;
-        states.set(i, state);
+        if (result.isFinal) finalWords.push(...words);
+        else interimWords.push(...words);
       }
+      const all = [...finalWords, ...interimWords];
+      const finalCount = finalWords.length;
+      const fresh: string[] = [];
+      while (emitted < all.length) {
+        const inFinal = emitted < finalCount;
+        const stable = emitted < previous.length && previous[emitted] === all[emitted];
+        if (!inFinal && !stable) break;
+        fresh.push(all[emitted]);
+        emitted += 1;
+      }
+      previous = all;
       if (fresh.length > 0) handlers.onWords(fresh);
     };
 
