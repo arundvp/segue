@@ -11,7 +11,8 @@
       #served, #status { font-size: 0.9rem; }
       section { border-top: 1px solid #999; padding: 0.75rem 0; }
       section h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 0.25rem; }
-      #spoken p, #frozen p, #planned p { margin: 0 0 0.25rem; }
+      #spoken p, #bridge p, #frozen p, #planned p { margin: 0 0 0.25rem; }
+      #bridge p { font-size: 1.05rem; font-style: italic; padding-left: 0.75rem; border-left: 3px solid #666; }
       #frozen p { font-size: 1.4rem; }
       #chips { display: flex; gap: 0.5rem; flex-wrap: wrap; padding: 0.75rem 0; }
       .chip { border: 1px solid #999; padding: 0.15rem 0.5rem; font-size: 0.85rem; }
@@ -32,6 +33,7 @@
       <div id="chips"></div>
       <section><h2>Spoken</h2><div id="spoken"></div></section>
       <section><h2>Missed</h2><div id="missed"></div></section>
+      <section><h2>Bridge</h2><div id="bridge"></div></section>
       <section><h2>Frozen</h2><div id="frozen"></div></section>
       <section><h2>Planned</h2><div id="planned"></div></section>
       <button id="stop" type="button">Stop</button>

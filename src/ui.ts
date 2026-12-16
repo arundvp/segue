@@ -49,7 +49,7 @@ export function startUi(): void {
   const minutesInput = byId<HTMLInputElement>('minutes');
   const spokenZone = byId('spoken');
   const missedZone = byId('missed');
-  const frozenZone = byId('frozen');
+  const bridgeZone = byId('bridge'); const frozenZone = byId('frozen');
   const plannedZone = byId('planned');
   const chipsZone = byId('chips');
 
@@ -100,7 +100,8 @@ export function startUi(): void {
       : '');
     fill(spokenZone, state.partial ? [...state.transcript, state.partial] : state.transcript);
     fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
-    fill(frozenZone, state.bridge ? [state.bridge, ...state.frozen] : state.frozen);
+    fill(bridgeZone, state.bridge ? [state.bridge] : []);
+    fill(frozenZone, state.frozen);
     fill(plannedZone, done && state.planned.length === 0 ? ['All points covered.'] : state.planned.map((line) => line.id + ' · ' + line.text));
     renderChips(state);
   };
@@ -192,7 +193,7 @@ export function startUi(): void {
     served.textContent = '';
     error.textContent = '';
     finished = false;
-    [spokenZone, missedZone, frozenZone, plannedZone].forEach((zone) => fill(zone, []));
+    [spokenZone, missedZone, bridgeZone, frozenZone, plannedZone].forEach((zone) => fill(zone, []));
     chipsZone.replaceChildren();
   });
 }
