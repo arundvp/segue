@@ -4,7 +4,7 @@ import { requestBridge, requestCatchUpCandidate, schedule, shouldRewrite } from 
 import type { CatchUpCandidate, CatchUpPoint } from './verifier.ts';
 import { Coverage } from './coverage.ts';
 import { canonicalizeWords } from './numbers.ts';
-import { applyCatchUpToLedger, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, rewindAlign, runCatchUpSet, type CatchUpRequestInput } from './catchup.ts';
+import { applyCatchUpToLedger, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, rewindAlign, runCatchUpWithRepair, type CatchUpRequestInput } from './catchup.ts';
 import { repeatsPoint } from './view.ts';
 import { SessionBase } from './session-base.ts';
 
@@ -96,7 +96,7 @@ export class Session extends SessionBase {
     const fn = this.deps.catchUpFn ?? requestCatchUpCandidate;
     const log = this.deps.log ?? ((line: string) => console.log(line));
     try {
-      const result = await runCatchUpSet(
+      const result = await runCatchUpWithRepair(
         { points: request.eligible, budget: request.budget },
         this.ledger,
         fn,
@@ -107,7 +107,8 @@ export class Session extends SessionBase {
         this.model = result.reply?.model ?? '';
         this.rewriteMs = result.reply?.totalMs ?? 0;
         this.caughtUpMs = Math.round(this.nowMs() - started);
-        this.addEvent(catchUpAppliedEvent(request.mode, applied, this.caughtUpMs, this.model));
+        const label = result.repaired ? 'catch-up repaired' : 'catch-up applied';
+        this.addEvent(catchUpAppliedEvent(request.mode, applied, this.caughtUpMs, this.model, label));
       } else {
         this.apply(schedule(this.ledger));
         this.keptReason = 'kept original (' + result.reason + ')';

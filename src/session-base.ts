@@ -3,10 +3,10 @@ import {
   type Ledger, type PointInput,
 } from './ledger.ts';
 import { buildScript, initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
-import type { BridgeOutcome, CatchUpReply } from './planner.ts';
-import type { CatchUpPoint, Schedule } from './verifier.ts';
+import type { BridgeOutcome } from './planner.ts';
+import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
-import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts } from './catchup.ts';
+import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts, type CatchUpFn } from './catchup.ts';
 import { chipsFor, frozenTexts, nextOrder, plannedForDisplay, type SessionState } from './view.ts';
 
 export interface SessionDeps {
@@ -15,7 +15,7 @@ export interface SessionDeps {
   cooldownMs?: number;
   log?: (line: string) => void;
   bridgeFn?: (input: { ledger: Ledger; spoken: string[]; nextText: string }) => Promise<BridgeOutcome>;
-  catchUpFn?: (input: { points: CatchUpPoint[]; budget: number }) => Promise<CatchUpReply>;
+  catchUpFn?: CatchUpFn;
 }
 
 const SENTENCE_CAP = 25;

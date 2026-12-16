@@ -23,7 +23,7 @@ describe('buildCatchUpPrompt', () => {
     expect(prompt).toContain("Keep the speaker's own words where possible.");
     expect(prompt).toContain('Keep every number and name from the original point.');
     expect(prompt).toContain('Never add facts, names or numbers.');
-    expect(prompt).toContain('At most 22 words per shortened line.');
+    expect(prompt).toContain('Each line must be no longer than its original point.');
     expect(prompt).toContain('The total words across shortened lines must be at or under the budget.');
     expect(prompt).toContain('Never drop a must-say point.');
   });
@@ -78,7 +78,7 @@ describe('buildCatchUpPrompt minimum mode', () => {
   it('asks for at most 12 words per line and omits the total budget rule', () => {
     const prompt = buildCatchUpPrompt(points, 5);
     expect(prompt).toContain('Minimum mode');
-    expect(prompt).toContain('At most 12 words per shortened line.');
+    expect(prompt).toContain('At most 60% of the original point');
     expect(prompt).not.toContain('Word budget:');
   });
 });

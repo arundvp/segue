@@ -9,7 +9,7 @@ export type CatchUpCheck = 'unknown' | 'already-said' | 'duplicate' | 'drop' | '
 export type CatchUpResult = 'pass' | CatchUpCheck;
 export interface CatchUpFailure { check: CatchUpCheck; pointId?: string; token?: string; message: string; }
 export const MINIMUM_BUDGET = 10;
-export const MINIMUM_LINE_WORDS = 12;
+export const MINIMUM_RATIO = 0.6;
 export type CatchUpMode = 'normal' | 'minimum';
 export function catchUpMode(budget: number): CatchUpMode {
   return budget < MINIMUM_BUDGET ? 'minimum' : 'normal';
@@ -46,8 +46,8 @@ export function numbersMatch(original: string, line: string): boolean {
 }
 
 function negationWord(word: string): boolean {
-  const lower = word.toLowerCase();
-  return lower === 'not' || lower === 'no' || lower === 'never' || lower.includes("n't");
+  const lower = word.toLowerCase().replace(/[^a-z']/g, '');
+  return lower === 'not' || lower === 'no' || lower === 'never' || lower === 'without' || lower.includes("n't");
 }
 
 export function hasNegation(text: string): boolean {
@@ -66,6 +66,9 @@ function namesOffending(original: string, line: string): string | null {
 export function namesAllowed(original: string, line: string): boolean {
   return namesOffending(original, line) === null;
 }
+
+export function minimumLineFloor(original: string): number { return numberEntries(original).size; }
+export function minimumLineLimit(original: string): number { return Math.max(Math.floor(countWords(original) * MINIMUM_RATIO), minimumLineFloor(original)); }
 
 function nonCommon(text: string): string[] {
   return text.split(/\s+/).filter((word) => normalize(word) !== '' && !isCommon(word));
@@ -118,12 +121,21 @@ export function inspectCatchUp(
 ): CatchUpFailure | null {
   const structure = structureFailure(candidate, ledger, points);
   if (structure) return structure;
+  const byId = new Map(points.map((point) => [point.id, point]));
+  const original = (id: string): string => byId.get(id)!.text;
   if (catchUpMode(budget) === 'minimum') {
     for (const line of candidate.lines) {
+      const text = original(line.id);
       const lineWords = line.text.split(/\s+/).filter(Boolean);
-      if (lineWords.length > MINIMUM_LINE_WORDS) {
-        const token = lineWords[MINIMUM_LINE_WORDS] ?? String(lineWords.length);
-        return fail('line-limit', 'line-limit: ' + line.id + " '" + token + "' (" + lineWords.length + ' words, limit ' + MINIMUM_LINE_WORDS + ')', line.id, token);
+      const floor = minimumLineFloor(text);
+      const limit = minimumLineLimit(text);
+      if (lineWords.length < floor) {
+        const token = lineWords[lineWords.length - 1] ?? '';
+        return fail('line-limit', 'line-limit: ' + line.id + " '" + token + "' (" + lineWords.length + ' words, needs at least ' + floor + ' for numbers)', line.id, token);
+      }
+      if (lineWords.length > limit) {
+        const token = lineWords[limit] ?? String(lineWords.length);
+        return fail('line-limit', 'line-limit: ' + line.id + " '" + token + "' (" + lineWords.length + ' words, limit ' + limit + ')', line.id, token);
       }
     }
   } else {
@@ -131,10 +143,8 @@ export function inspectCatchUp(
     if (total > budget) return fail('budget', 'budget: ' + total + ' words over ' + budget, undefined, String(total));
     if (total < budget * 0.6) return fail('budget', 'budget: ' + total + ' words under 60% of ' + budget, undefined, String(total));
   }
-  const byId = new Map(points.map((point) => [point.id, point]));
-  const original = (id: string): string => byId.get(id)!.text;
   for (const line of candidate.lines) {
-    const limit = Math.min(countWords(original(line.id)), 22);
+    const limit = countWords(original(line.id));
     const lineWords = line.text.split(/\s+/).filter(Boolean);
     if (lineWords.length > limit) {
       const token = lineWords[limit] ?? String(lineWords.length);

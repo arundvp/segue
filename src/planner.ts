@@ -1,5 +1,5 @@
 import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
-import { checkBridge, MINIMUM_BUDGET, MINIMUM_LINE_WORDS, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
+import { checkBridge, MINIMUM_BUDGET, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
 
 export function schedule(ledger: Ledger): Schedule {
   const budget = wordBudget(ledger);
@@ -92,7 +92,14 @@ export interface CatchUpReply {
   outputTokens: number;
 }
 
-export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number): string {
+export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number, failures: string[] = []): string {
+  const repair = failures.length > 0
+    ? [
+        'A previous attempt failed verification:',
+        ...failures.map((failure) => '- ' + failure),
+        'Return a corrected set that fixes every failure above.',
+      ]
+    : [];
   if (budget < MINIMUM_BUDGET) {
     return [
       'Shorten each must-say teleprompter point so the speaker can catch up to the clock.',
@@ -105,9 +112,10 @@ export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number): stri
       '- Keep the speaker\'s own words where possible.',
       '- Keep every number and name from the original point.',
       '- Never add facts, names or numbers.',
-      '- At most ' + MINIMUM_LINE_WORDS + ' words per shortened line.',
+      '- At most 60% of the original point\'s words, and never fewer words than needed to keep every number.',
       '- Never drop a must-say point.',
       '- Reply with the lines only.',
+      ...repair,
     ].join('\n');
   }
   return [
@@ -122,10 +130,11 @@ export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number): stri
     '- Keep the speaker\'s own words where possible.',
     '- Keep every number and name from the original point.',
     '- Never add facts, names or numbers.',
-    '- At most 22 words per shortened line.',
+    '- Each line must be no longer than its original point.',
     '- The total words across shortened lines must be at or under the budget.',
     '- Never drop a must-say point.',
     '- Reply with the lines only.',
+    ...repair,
   ].join('\n');
 }
 
@@ -155,13 +164,14 @@ export function tokensPerSecond(outputTokens: number, totalMs: number): number {
 export async function requestCatchUpCandidate(input: {
   points: CatchUpPoint[];
   budget: number;
+  failures?: string[];
   planUrl?: string;
   signal?: AbortSignal;
 }): Promise<CatchUpReply> {
   const response = await fetch(input.planUrl ?? '/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: buildCatchUpPrompt(input.points, input.budget) }),
+    body: JSON.stringify({ prompt: buildCatchUpPrompt(input.points, input.budget, input.failures) }),
     signal: input.signal,
   });
   if (!response.ok) {

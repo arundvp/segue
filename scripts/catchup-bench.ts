@@ -2,7 +2,7 @@ import { countWords, type Ledger, type PointInput } from '../src/ledger.ts';
 import { Session } from '../src/session.ts';
 import { tokensPerSecond, type BridgeOutcome, type CatchUpReply } from '../src/planner.ts';
 import {
-  catchUpMode, catchUpWords, checkStructure, hasNegation, MINIMUM_LINE_WORDS, namesAllowed, numbersMatch, overlapEnough,
+  catchUpMode, catchUpWords, checkStructure, hasNegation, minimumLineFloor, minimumLineLimit, namesAllowed, numbersMatch, overlapEnough,
   type CatchUpPoint,
 } from '../src/verifier.ts';
 
@@ -44,7 +44,7 @@ export interface CatchUpSummary {
 export interface CatchUpScenarioDeps {
   now?: () => number;
   variant?: string;
-  catchUpFn?: (input: { points: CatchUpPoint[]; budget: number }) => Promise<CatchUpReply>;
+  catchUpFn?: (input: { points: CatchUpPoint[]; budget: number; failures?: string[] }) => Promise<CatchUpReply>;
 }
 
 export function stubCatchUpReply(input: { points: CatchUpPoint[]; budget: number }): CatchUpReply {
@@ -78,7 +78,11 @@ export function checkCatchUpCandidate(
   return {
     structure: checkStructure(candidate, ledger, points) === 'pass',
     budget: minimum
-      ? lines.every((line) => countWords(line.text) <= MINIMUM_LINE_WORDS)
+      ? lines.every((line) => {
+          const text = original(line.id);
+          const words = countWords(line.text);
+          return words >= minimumLineFloor(text) && words <= minimumLineLimit(text);
+        })
       : total <= budget && total >= budget * 0.6,
     'line-length': known && lines.every((line) => countWords(line.text) <= countWords(original(line.id)) && countWords(line.text) <= 22),
     numbers: known && lines.every((line) => numbersMatch(original(line.id), line.text)),

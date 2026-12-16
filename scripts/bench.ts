@@ -153,8 +153,8 @@ async function main(): Promise<void> {
 
   const apiKey = process.env.FIREWORKS_API_KEY;
   const modelFn = apiKey
-    ? async (input: { points: CatchUpPoint[]; budget: number }): Promise<CatchUpReply> => {
-        const prompt = buildCatchUpPrompt(input.points, input.budget);
+    ? async (input: { points: CatchUpPoint[]; budget: number; failures?: string[] }): Promise<CatchUpReply> => {
+        const prompt = buildCatchUpPrompt(input.points, input.budget, input.failures);
         const result = await plan({ prompt, apiKey, fetchImpl: fetch, now: () => performance.now() });
         return {
           candidate: parseCatchUpReply(result.text), model: result.model,
