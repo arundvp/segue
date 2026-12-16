@@ -39,16 +39,12 @@ export function parsePoints(text: string): PointInput[] {
 }
 
 export function startUi(): void {
-  const clock = byId('clock');
-  const status = byId('status');
-  const served = byId('served');
-  const error = byId('error');
-  const live = byId('live');
+  const clock = byId('clock'); const micStatusEl = byId('mic'); const status = byId('status');
+  const served = byId('served'); const error = byId('error'); const live = byId('live');
   const form = byId<HTMLFormElement>('setup');
   const pointsInput = byId<HTMLTextAreaElement>('points');
   const minutesInput = byId<HTMLInputElement>('minutes');
-  const spokenZone = byId('spoken');
-  const missedZone = byId('missed');
+  const spokenZone = byId('spoken'); const missedZone = byId('missed');
   const bridgeZone = byId('bridge'); const frozenZone = byId('frozen');
   const plannedZone = byId('planned');
   const chipsZone = byId('chips');
@@ -57,17 +53,12 @@ export function startUi(): void {
   let mic: Mic | Whisper | Stream | null = null;
   let timer: number | null = null;
   let speechError = '';
+  let micStatus = '';
   let quiet = 0;
   let finished = false;
 
   const fill = (zone: HTMLElement, lines: string[]): void => {
-    zone.replaceChildren(
-      ...lines.map((text) => {
-        const paragraph = document.createElement('p');
-        paragraph.textContent = text;
-        return paragraph;
-      }),
-    );
+    zone.replaceChildren(...lines.map((text) => { const p = document.createElement('p'); p.textContent = text; return p; }));
   };
 
   const renderChips = (state: SessionState): void => {
@@ -87,6 +78,7 @@ export function startUi(): void {
       return;
     }
     const state = session.state;
+    micStatusEl.textContent = micStatus;
     const remaining = state.ledger.targetSec - state.ledger.elapsedSec;
     const done = state.ledger.points.length > 0 && state.ledger.points.every((point) => point.status !== 'pending');
     clock.textContent = formatClock(remaining);
@@ -110,6 +102,7 @@ export function startUi(): void {
     event.preventDefault();
     error.textContent = '';
     speechError = '';
+    micStatus = '';
     quiet = 0;
     finished = false;
     const points = parsePoints(pointsInput.value);
@@ -137,6 +130,7 @@ export function startUi(): void {
       render();
     };
     const onFinalSentence = (text: string): void => { if (session === active && !finished) { active.addFinalSentence(text); render(); } };
+    const onStatus = (status: string): void => { if (session === active && !finished) { micStatus = status; render(); } };
     try {
       const response = await fetch('/config');
       if (!response.ok) throw new Error('Configuration request failed (' + response.status + ')');
@@ -146,7 +140,7 @@ export function startUi(): void {
         ? await startWhisper({ onWords, onError })
         : config.speechSource === 'local'
           ? await startStream({ onWords, onError })
-          : startMic({ onWords, onError, onFinalSentence }, undefined, config.speechLang || 'en-IN');
+          : startMic({ onWords, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-IN');
       if (session !== active) {
         source.stop();
         return;
@@ -191,6 +185,8 @@ export function startUi(): void {
     clock.textContent = '--:--';
     status.textContent = 'idle';
     served.textContent = '';
+    micStatus = '';
+    micStatusEl.textContent = '';
     error.textContent = '';
     finished = false;
     [spokenZone, missedZone, bridgeZone, frozenZone, plannedZone].forEach((zone) => fill(zone, []));

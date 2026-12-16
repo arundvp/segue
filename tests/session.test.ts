@@ -37,7 +37,7 @@ describe('Session', () => {
     const state = session.state;
     expect(state.frozen).toEqual(['gamma delta', 'epsilon omega']);
     expect(state.planned).toEqual([{ id: 'p4', text: 'eta theta' }]);
-    expect(state.ledger.state).toBe('ON_SCRIPT');
+    expect(state.ledger.state).toBe('OFF_SCRIPT');
   });
 
   it('drops optional points from the end when the budget is tight', () => {
@@ -75,6 +75,12 @@ describe('Session', () => {
     session.hear(['there.']);
     expect(session.state.partial).toBe('');
     expect(session.state.ledger.spoken).toContain('hello there.');
+  });
+
+  it('ends OFF_SCRIPT for unrelated speech against a short script', () => {
+    const session = new Session([{ id: 'p1', text: 'alpha beta gamma', must: true }], 60);
+    session.hear(['zebra', 'mountain', 'coffee', 'window', 'planet', 'orange', 'river', 'pencil', 'cloud', 'table']);
+    expect(session.state.ledger.state).toBe('OFF_SCRIPT');
   });
 
   it('collects missed script words', () => {

@@ -190,7 +190,7 @@ export class Session {
     this.order = schedule.order;
     this.bridgeText = '';
     this.frozen = this.order.slice(0, FROZEN_COUNT).map((id) => this.ledger.points.find((point) => point.id === id)?.text ?? '');
-    this.ledger = setState(setFrozenLines(this.ledger, this.frozen), 'ON_SCRIPT');
+    this.ledger = setFrozenLines(this.ledger, this.frozen);
     this.baseline = this.ledger;
   }
   private nowMs(): number {

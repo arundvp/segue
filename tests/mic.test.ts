@@ -114,14 +114,21 @@ describe('startMic', () => {
   });
 
   it('starts fresh after recognition restarts', () => {
-    const onWords = vi.fn();
-    startMic({ onWords }, FakeRecognition as RecognitionCtor);
-    FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
-    FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
-    FakeRecognition.instances[0].onend?.();
-    FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')], resultIndex: 0 });
-    FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')], resultIndex: 0 });
-    expect(onWords.mock.calls).toEqual([[['hi']], [['next']]]);
+    vi.useFakeTimers();
+    try {
+      const onWords = vi.fn();
+      const mic = startMic({ onWords }, FakeRecognition as RecognitionCtor);
+      FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
+      FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
+      FakeRecognition.instances[0].onend?.();
+      vi.advanceTimersByTime(250);
+      FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')], resultIndex: 0 });
+      FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')], resultIndex: 0 });
+      expect(onWords.mock.calls).toEqual([[['hi']], [['next']]]);
+      mic.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports each finalized result transcript once to onFinalSentence', () => {
@@ -142,11 +149,19 @@ describe('startMic', () => {
   });
 
   it('restarts when recognition ends', () => {
-    startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor);
-    FakeRecognition.instances[0].onend?.();
-    expect(FakeRecognition.instances).toHaveLength(2);
-    expect(FakeRecognition.instances[1].started).toBe(1);
-    expect(FakeRecognition.instances[1].continuous).toBe(true);
+    vi.useFakeTimers();
+    try {
+      const mic = startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor);
+      FakeRecognition.instances[0].onend?.();
+      expect(FakeRecognition.instances).toHaveLength(1);
+      vi.advanceTimersByTime(250);
+      expect(FakeRecognition.instances).toHaveLength(2);
+      expect(FakeRecognition.instances[1].started).toBe(1);
+      expect(FakeRecognition.instances[1].continuous).toBe(true);
+      mic.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not restart after stop()', () => {
