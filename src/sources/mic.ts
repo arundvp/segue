@@ -126,8 +126,12 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
       const fresh: string[] = [];
       while (emitted < all.length) {
         const inFinal = emitted < finalCount;
-        const stable = emitted < previous.length && previous[emitted] === all[emitted];
-        if (!inFinal && !stable) break;
+        if (!inFinal) {
+          if (emitted >= all.length - 1) break;
+          const stable = emitted < previous.length && previous[emitted] === all[emitted];
+          const wasLast = emitted === previous.length - 1;
+          if (!stable && !wasLast) break;
+        }
         fresh.push(all[emitted]);
         emitted += 1;
       }
