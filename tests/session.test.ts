@@ -92,6 +92,31 @@ describe('Session', () => {
     expect(session.state.planned).toEqual([{ id: 'p4', text: 'eta theta' }]);
   });
 
+  it('does not report missed words or complete a point from unrelated common words', () => {
+    const session = new Session([
+      { id: 'p1', text: 'Last quarter our onboarding took nine days, and every team knew that was too slow.', must: false },
+    ], 60);
+    session.hear([
+      'zebra', 'mountain', 'coffee', 'that', 'window', 'planet', 'orange', 'was',
+      'river', 'pencil', 'cloud', 'table', 'garden', 'silver', 'market', 'winter',
+      'summer', 'bridge', 'yellow', 'purple', 'basket', 'forest', 'lantern', 'cactus',
+    ]);
+    expect(session.state.missed).toEqual([]);
+    expect(session.state.ledger.points.every((point) => point.status === 'pending')).toBe(true);
+  });
+
+  it('does not list within-point skipped words until the point is said', () => {
+    const session = new Session([
+      { id: 'p1', text: 'alpha bravo charlie delta echo foxtrot golf hotel india juliet', must: false },
+    ], 600);
+    session.hear(['alpha', 'charlie', 'delta']);
+    expect(session.state.missed).toEqual([]);
+    expect(session.state.ledger.points[0].status).toBe('pending');
+    session.hear(['echo', 'foxtrot', 'golf']);
+    expect(session.state.ledger.points[0].status).toBe('said');
+    expect(session.state.missed).toContain('bravo');
+  });
+
   it('collects missed script words', () => {
     const session = new Session(points, 60, quick);
     session.hear(['alpha', 'epsilon', 'omega']);

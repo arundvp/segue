@@ -100,7 +100,7 @@ export class Session {
       const heard = alignWord(this.align, raw, this.script);
       this.align = heard.state;
       this.coverage.observe(raw);
-      if (heard.missed.length > 0) this.missed = [...this.missed, ...heard.missed].slice(-100);
+      if (heard.event === 'SKIPPED' && heard.missed.length > 0) this.missed = [...this.missed, ...heard.missed].slice(-100);
       if (heard.event !== 'ON_SCRIPT') {
         this.ledger = setState(this.ledger, heard.event);
       } else if (this.ledger.state !== 'ON_SCRIPT') {

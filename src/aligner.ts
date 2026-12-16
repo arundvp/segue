@@ -144,7 +144,8 @@ export function alignWord(
   const matched = state.matched.includes(found) ? state.matched : [...state.matched, found].sort((a, b) => a - b);
   const hits = recent.filter((index): index is number => index !== null);
   const lastTwo = hits.slice(-2);
-  const inOrder = lastTwo.length === CONFIRMATIONS && lastTwo[1] === lastTwo[0] + 1;
+  const hasContent = lastTwo.some((index) => !isCommon(script[index].word));
+  const inOrder = lastTwo.length === CONFIRMATIONS && lastTwo[1] === lastTwo[0] + 1 && hasContent;
   if (!inOrder) {
     const unmatched = exact ? 0 : state.unmatched + 1;
     return {
@@ -170,6 +171,9 @@ export function alignWord(
   const next: AlignState = { position, unmatched: 0, recent: [last], matched };
 
   if (here !== undefined && there !== here) {
+    const confirmedLater = lastTwo.some(
+      (index) => script[index].pointId === there && !isCommon(script[index].word),
+    );
     const skipped: string[] = [];
     for (let i = state.position; i < last; i += 1) {
       const id = script[i].pointId;
@@ -177,7 +181,7 @@ export function alignWord(
         skipped.push(id);
       }
     }
-    return { state: next, event: 'SKIPPED', position, skipped, missed };
+    return { state: next, event: 'SKIPPED', position, skipped, missed: confirmedLater ? missed : [] };
   }
 
   return { state: next, event: 'ON_SCRIPT', position, skipped: [], missed };
