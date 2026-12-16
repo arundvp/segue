@@ -1,5 +1,6 @@
 import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
 import { checkBridge, MINIMUM_BUDGET, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
+import { apiFetch } from './api.ts';
 
 export function schedule(ledger: Ledger): Schedule {
   const budget = wordBudget(ledger);
@@ -70,7 +71,7 @@ export async function requestBridge(input: {
   planUrl?: string;
   signal?: AbortSignal;
 }): Promise<BridgeOutcome> {
-  const response = await fetch(input.planUrl ?? '/plan', {
+  const response = await apiFetch(input.planUrl ?? '/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt: buildBridgePrompt(input.spoken, input.nextText) }),
@@ -170,7 +171,7 @@ export async function requestCatchUpCandidate(input: {
   planUrl?: string;
   signal?: AbortSignal;
 }): Promise<CatchUpReply> {
-  const response = await fetch(input.planUrl ?? '/plan', {
+  const response = await apiFetch(input.planUrl ?? '/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt: buildCatchUpPrompt(input.points, input.budget, input.failures) }),

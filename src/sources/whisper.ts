@@ -1,4 +1,5 @@
 import { encodeWav, mergeTranscript } from './wav.ts';
+import { apiFetch } from '../api.ts';
 
 export interface WhisperHandlers {
   onWords(words: string[]): void;
@@ -57,7 +58,7 @@ export async function startWhisper(
     void (async () => {
       try {
         const wav = encodeWav(samples.slice(samples.length - windowSamples), sampleRate);
-        const response = await (deps.fetchImpl ?? fetch)(deps.url ?? '/transcribe', {
+        const response = await (deps.fetchImpl ?? apiFetch)(deps.url ?? '/transcribe', {
           method: 'POST',
           headers: { 'Content-Type': 'audio/wav' },
           body: wav as unknown as BodyInit,

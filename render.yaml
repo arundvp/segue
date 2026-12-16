@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: segue
+    runtime: node
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: FIREWORKS_API_KEY
+        sync: false
+      - key: ACCESS_CODE
+        sync: false

@@ -1,8 +1,11 @@
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import { transcribeRouter } from './transcribe.ts';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
 import { attachTranscribeSocket } from './ws.ts';
+import { requireAccessCode } from './access.ts';
+import { CallLimiter } from './limits.ts';
+import { listenHost, parseDailyCallCap, shouldEnableTranscribe, shouldEnableWs } from './runtime.ts';
 
 const MODEL = 'auto';
 const BASE_URL = 'https://api.fireworks.ai/inference/v1';
@@ -20,6 +23,13 @@ export interface AppOptions {
   fetchImpl?: typeof fetch;
   log?: (line: string) => void;
   now?: () => number;
+  accessCode?: string;
+  dailyCallCap?: number;
+  perMinute?: number;
+  rateNow?: () => number;
+  production?: boolean;
+  enableTranscribe?: boolean;
+  distDir?: string;
 }
 
 interface PlanArgs {
@@ -121,17 +131,46 @@ export async function plan(args: PlanArgs): Promise<PlanResult> {
 
 export function createApp(options: AppOptions = {}) {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
-  app.use('/transcribe', transcribeRouter());
+  const production = options.production ?? process.env.NODE_ENV === 'production';
+  if (production) app.set('trust proxy', 1);
+  const accessCode = options.accessCode ?? process.env.ACCESS_CODE ?? '';
+  const auth: RequestHandler = accessCode
+    ? requireAccessCode(accessCode)
+    : (_request, _response, next) => {
+        next();
+      };
+  const limiter = new CallLimiter({
+    perMinute: options.perMinute ?? 30,
+    dailyCap: options.dailyCallCap ?? parseDailyCallCap(process.env.DAILY_CALL_CAP),
+    now: options.rateNow,
+  });
+  const limit: RequestHandler = (request, response, next) => {
+    const ip = request.ip ?? request.socket.remoteAddress ?? 'unknown';
+    const result = limiter.check(ip);
+    if (!result.ok) {
+      response.status(429).json({ error: result.message });
+      return;
+    }
+    next();
+  };
+  const distDir = options.distDir ?? fileURLToPath(new URL('../dist', import.meta.url));
+  const transcribeEnabled = options.enableTranscribe ?? shouldEnableTranscribe(production);
+  app.get('/healthz', (_request, response) => {
+    response.status(200).json({ ok: true });
+  });
+  app.use(express.static(distDir));
+  if (transcribeEnabled) {
+    app.use('/transcribe', auth, limit, transcribeRouter());
+  }
 
-  app.get('/config', (_request, response) => {
+  app.get('/config', auth, (_request, response) => {
     response.json({
       speechSource: process.env.SPEECH_SOURCE === 'whisper' ? 'whisper' : process.env.SPEECH_SOURCE === 'local' ? 'local' : 'chrome',
       speechLang: process.env.SPEECH_LANG || 'en-IN',
     });
   });
 
-  app.post('/plan', async (request, response) => {
+  app.post('/plan', auth, express.json({ limit: '1mb' }), async (request, response) => {
     const prompt = (request.body as { prompt?: unknown } | undefined)?.prompt;
     if (typeof prompt !== 'string' || prompt.trim() === '') {
       response
@@ -143,6 +182,11 @@ export function createApp(options: AppOptions = {}) {
     const apiKey = options.apiKey ?? process.env.FIREWORKS_API_KEY;
     if (!apiKey) {
       response.status(500).json({ error: 'FIREWORKS_API_KEY is not set on the server' });
+      return;
+    }
+    const limited = limiter.check(request.ip ?? request.socket.remoteAddress ?? 'unknown');
+    if (!limited.ok) {
+      response.status(429).json({ error: limited.message });
       return;
     }
 
@@ -181,10 +225,13 @@ export function createApp(options: AppOptions = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const production = process.env.NODE_ENV === 'production';
   const port = Number(process.env.PORT ?? 8787);
   const server = createServer(createApp());
-  attachTranscribeSocket(server);
-  server.listen(port, '127.0.0.1', () => {
-    console.log('segue server on http://localhost:' + port);
+  if (shouldEnableWs(production)) {
+    attachTranscribeSocket(server, { accessCode: process.env.ACCESS_CODE ?? '' });
+  }
+  server.listen(port, listenHost(production), () => {
+    console.log('segue server on http://' + (production ? '0.0.0.0' : 'localhost') + ':' + port);
   });
 }

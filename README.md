@@ -7,6 +7,13 @@ behind the clock, plain code re-schedules the remaining points — in your order
 dropping optional points from the end until the words fit — and a language
 model writes at most one bridge sentence to carry you back.
 
+## Try it online
+
+Live preview: **https://YOUR-SEGUE-URL.onrender.com** (replace this placeholder with the Render URL after the first deploy).
+
+Enter the access code you were given. Segue keeps it for this browser session
+only, and asks again in a new session.
+
 ## Run it
 
 ```bash
@@ -16,8 +23,16 @@ npm install
 cp .env.example .env      # then put a Fireworks key in .env
 npm test                  # all tests pass without any API key
 npm run dev               # starts the server and the page
+npm run build             # writes the production page to dist/
+npm start                 # one server for dist/ and the API
 npm run bench             # replay benchmark (no key needed)
 ```
+
+Set `ACCESS_CODE` and `FIREWORKS_API_KEY` for a public deployment. With
+`NODE_ENV=production`, `npm start` serves `dist/` and the API on `PORT`
+(default `8787`), binds to `0.0.0.0`, requires the access code on API routes,
+and disables `/transcribe` and `/ws` unless `ENABLE_TRANSCRIBE` or
+`ENABLE_WS` is set to `true`. Locally it binds to `127.0.0.1`.
 
 Open http://localhost:5173 in Chrome, paste bullet points (a line starting with
 `*` is must-say), set the target length, and press Start. Speech input uses
@@ -88,8 +103,9 @@ needs a key.
   that is too long for the clock is dropped, never shortened.
 - **A bridge can be rejected.** Numbers and names not present in the script or
   the speech fail verification, and the page shows why.
-- **The server holds your key** and binds to 127.0.0.1; do not expose it beyond
-  your machine. `/plan` forwards any prompt it is given.
+- **The server holds your key.** A public deployment is gated by `ACCESS_CODE`,
+  a per-IP minute limit and a daily call cap; keep the access code private.
+  `/plan` forwards any prompt it is given.
 - **Placeholder fixtures.** The five talks are written for the benchmark and
   marked PLACEHOLDER in their titles.
 - **No persistence.** Reloading the page loses the talk; there are no accounts,

@@ -1,3 +1,5 @@
+import { getAccessCode } from '../api.ts';
+
 export interface StreamHandlers {
   onWords(words: string[]): void;
   onError?(message: string): void;
@@ -36,7 +38,9 @@ export async function startStream(
   url = '/ws/transcribe',
 ): Promise<Stream> {
   const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
-  const socket = new WebSocket(scheme + location.host + url);
+  const code = getAccessCode();
+  const suffix = code ? (url.includes('?') ? '&' : '?') + 'access_code=' + encodeURIComponent(code) : '';
+  const socket = new WebSocket(scheme + location.host + url + suffix);
   socket.binaryType = 'arraybuffer';
   let emitted = 0;
 

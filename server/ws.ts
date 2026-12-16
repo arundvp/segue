@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
+import { safeCodeEqual } from './access.ts';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -11,6 +12,7 @@ export interface TranscriptUpdate {
 
 export interface RelayOptions {
   asrUrl?: string;
+  accessCode?: string;
 }
 
 export function normalizeTranscript(raw: string, current: string): TranscriptUpdate | null {
@@ -94,9 +96,20 @@ function sendJson(socket: Duplex, value: unknown): void {
 
 export function attachTranscribeSocket(server: Server, options: RelayOptions = {}): void {
   server.on('upgrade', (request: IncomingMessage, socket: Duplex) => {
-    if (request.url !== '/ws/transcribe') {
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    if (url.pathname !== '/ws/transcribe') {
       socket.destroy();
       return;
+    }
+    const accessCode = options.accessCode ?? process.env.ACCESS_CODE ?? '';
+    if (accessCode) {
+      const header = request.headers['x-access-code'];
+      const provided = (typeof header === 'string' ? header : '') || url.searchParams.get('access_code') || '';
+      if (!safeCodeEqual(accessCode, provided)) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
     }
     const key = request.headers['sec-websocket-key'];
     if (typeof key !== 'string') {

@@ -159,6 +159,5 @@ export function mountSetup(callbacks: SetupCallbacks): SetupController {
   byId('demo').addEventListener('click', () => { error.textContent = ''; callbacks.onDemo(); });
   minutesInput.addEventListener('input', () => { error.textContent = ''; });
   render();
-  startMeter();
   return { startMeter, stopMeter };
 }

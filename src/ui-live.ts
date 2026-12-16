@@ -8,6 +8,7 @@ import { byId } from './ui-dom.ts';
 import { convertEvent, type ActivityEntry } from './ui-format.ts';
 import { renderLive } from './ui-render.ts';
 import { DEMO_POINTS, DEMO_TARGET_SEC } from './ui-demo.ts';
+import { apiFetch } from './api.ts';
 
 export interface LiveController {
   start(points: PointInput[], targetSec: number, demo?: boolean): void;
@@ -33,6 +34,7 @@ export function mountLive(onStop: () => void): LiveController {
   let mic: Mic | Whisper | Stream | null = null;
   let timer: number | null = null;
   let speechError = '';
+  let apiNotice = '';
   let micStatus = '';
   let quiet = 0;
   let finished = false;
@@ -74,6 +76,7 @@ export function mountLive(onStop: () => void): LiveController {
   };
 
   const currentError = (state: SessionState): string => {
+    if (apiNotice) return apiNotice;
     if (speechError) return speechError;
     if (state.error) return plainStateError(state.error);
     if (quiet >= 6) return 'No speech detected yet. Check Chrome’s microphone permission and selected input.';
@@ -89,6 +92,13 @@ export function mountLive(onStop: () => void): LiveController {
     trackActivity(state);
     renderLive({ state, saidAt, activity, micStatus, finished, errorText: currentError(state) });
   };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('segue-api-notice', (event) => {
+      apiNotice = (event as CustomEvent<string>).detail ?? '';
+      render();
+    });
+  }
 
   const clearTimers = (): void => {
     if (timer !== null) {
@@ -132,7 +142,7 @@ export function mountLive(onStop: () => void): LiveController {
       render();
     };
     try {
-      const response = await fetch('/config');
+      const response = await apiFetch('/config');
       if (!response.ok) throw new Error('settings request failed (' + response.status + ')');
       const config = (await response.json()) as { speechSource?: string; speechLang?: string };
       if (session !== active || finished) return;
@@ -178,6 +188,7 @@ export function mountLive(onStop: () => void): LiveController {
     session?.stop();
     session = null;
     speechError = '';
+    apiNotice = '';
     micStatus = '';
     quiet = 0;
     finished = false;
@@ -236,6 +247,7 @@ export function mountLive(onStop: () => void): LiveController {
     byId('setup-screen').hidden = false;
     byId('site-head').hidden = false;
     byId('error').textContent = '';
+    apiNotice = '';
     byId('clock').textContent = '--:--';
     byId('clock-sub').textContent = '';
     byId('clock-progress-bar').style.width = '0%';

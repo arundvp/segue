@@ -16,7 +16,10 @@ const rows: Array<{ model: string; ttftMs: number; totalMs: number }> = [];
 for (let i = 0; i < RUNS; i += 1) {
   const response = await fetch('http://127.0.0.1:' + port + '/plan', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(process.env.ACCESS_CODE ? { 'x-access-code': process.env.ACCESS_CODE } : {}),
+    },
     body: JSON.stringify({ prompt }),
   });
   if (!response.ok) {

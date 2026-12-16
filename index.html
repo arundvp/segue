@@ -65,6 +65,12 @@
       .btn-outline { width: 100%; }
       .btn-small { padding: 0 14px; font-size: 13px; }
       .footer-note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; }
+      .access-gate { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; }
+      .access-card { width: min(440px, 100%); background: var(--rail); border: 1px solid var(--border); border-radius: 20px; padding: 28px; }
+      .access-card h2 { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 10px; color: var(--current); }
+      .access-card .help { margin-bottom: 18px; }
+      .access-input { width: 100%; min-height: 44px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); padding: 0 18px; font-size: 16px; margin-bottom: 12px; }
+      .access-error { margin: 0 0 12px; }
       .live-top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; padding: 14px 28px; background: var(--rail); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
       .clock-block { display: flex; flex-direction: column; gap: 6px; min-width: 240px; }
       .clock-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -133,6 +139,17 @@
       <div class="brand">Segue</div>
       <div class="tagline">The prompter that follows you, not the other way round</div>
     </header>
+    <section id="access-gate" class="access-gate" hidden aria-labelledby="access-heading">
+      <form id="access-form" class="access-card">
+        <div class="section-label">Private preview</div>
+        <h2 id="access-heading">Enter your access code</h2>
+        <p class="help">Segue asks once and keeps the code for this browser session.</p>
+        <label class="field-label" for="access-code">Access code</label>
+        <input id="access-code" class="access-input" type="password" autocomplete="off" required />
+        <div id="access-error" class="alert access-error" role="alert"></div>
+        <button id="access-submit" class="btn btn-primary btn-lg" type="submit">Continue</button>
+      </form>
+    </section>
     <div id="error" class="alert" role="alert"></div>
 
     <section id="setup-screen" class="setup-grid">
