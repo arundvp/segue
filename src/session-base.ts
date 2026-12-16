@@ -6,7 +6,8 @@ import { buildScript, initialAlignState, type AlignState, type ScriptWord } from
 import type { BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
-import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts, rewindAlign, type CatchUpFn } from './catchup.ts';
+import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts, matchingPoints, rewindAlign, type CatchUpFn } from './catchup.ts';
+import { PaceTracker } from './pace.ts';
 import { runMustSayGuard } from './must-say-guard.ts';
 import { frozenTexts, sessionStateFor, type SessionState } from './view.ts';
 import { completeSession } from './session-completion.ts';
@@ -17,13 +18,12 @@ export interface SessionDeps {
   cooldownMs?: number;
   log?: (line: string) => void;
   paceMeasured?: boolean;
+  catchUpTimeoutMs?: number;
   bridgeFn?: (input: { ledger: Ledger; spoken: string[]; nextText: string }) => Promise<BridgeOutcome>;
   catchUpFn?: CatchUpFn;
 }
 
 const SENTENCE_CAP = 25;
-const MIN_WORDS_FOR_PACE = 10;
-const MIN_SECONDS_FOR_PACE = 5;
 const MIN_PACE = 60;
 const MAX_PACE = 300;
 const CATCH_UP_COOLDOWN_MS = 15000;
@@ -58,6 +58,7 @@ export class SessionBase {
   protected lastCatchUpAt = Number.NEGATIVE_INFINITY;
   protected lastCatchUpBudget: number | null = null;
   protected paceMeasured = false;
+  protected paceTracker = new PaceTracker();
   protected catchUps = 0;
   protected catchUpBusy = false;
   protected events: string[] = [];
@@ -130,11 +131,10 @@ export class SessionBase {
   }
 
   protected measure(): void {
-    if (this.spokenWords >= MIN_WORDS_FOR_PACE && this.ledger.elapsedSec >= MIN_SECONDS_FOR_PACE) {
-      const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;
-      this.ledger = setPace(this.ledger, Math.min(MAX_PACE, Math.max(MIN_PACE, pace)));
-      this.paceMeasured = true;
-    }
+    const pace = this.paceTracker.measure(this.ledger.elapsedSec);
+    if (pace === null) return;
+    this.ledger = setPace(this.ledger, Math.min(MAX_PACE, Math.max(MIN_PACE, pace)));
+    this.paceMeasured = true;
   }
 
   protected pointStarted(id: string): boolean {
@@ -153,7 +153,7 @@ export class SessionBase {
     this.order = result.order;
     this.frozen = result.frozen;
     for (const drop of result.drops) this.addEvent('dropped ' + drop.id + ' to protect ' + drop.protect);
-    this.script = buildScript(this.ledger.points);
+    this.script = buildScript(matchingPoints(this.ledger, this.originals));
     this.align = rewindAlign(this.script, oldScript, oldPosition);
     this.baseline = this.ledger;
   }

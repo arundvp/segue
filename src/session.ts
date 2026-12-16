@@ -1,11 +1,11 @@
 import { advanceClock, cutTarget as cutLedgerTarget, pendingPoints, setFrozenLines, setState, wordBudget } from './ledger.ts';
 import { alignWord, buildScript } from './aligner.ts';
-import { requestBridge, requestCatchUpCandidate, schedule, shouldRewrite } from './planner.ts';
+import { requestCatchUpCandidate, schedule, shouldRewrite } from './planner.ts';
 import type { CatchUpCandidate, CatchUpPoint } from './verifier.ts';
 import { Coverage } from './coverage.ts';
 import { canonicalizeWords } from './numbers.ts';
-import { applyCatchUpToLedger, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, rewindAlign, runCatchUpWithRepair, type CatchUpRequestInput } from './catchup.ts';
-import { repeatsPoint } from './view.ts';
+import { applyCatchUpToLedger, CATCH_UP_TIMEOUT_MS, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, matchingPoints, rewindAlign, runCatchUpWithTimeout, type CatchUpRequestInput } from './catchup.ts';
+import { runBridge } from './session-bridge.ts';
 import { SessionBase } from './session-base.ts';
 export type { SessionDeps } from './session-base.ts';
 const MIN_WORDS_FOR_DRIFT = 20;
@@ -25,6 +25,7 @@ export class Session extends SessionBase {
   }
 
   hear(words: string[]): void {
+    this.paceTracker.record(words.length, this.ledger.elapsedSec);
     for (const raw of words) {
       this.spokenWords += 1;
       this.pushSentenceWord(raw);
@@ -93,13 +94,18 @@ export class Session extends SessionBase {
     const fn = this.deps.catchUpFn ?? requestCatchUpCandidate;
     const log = this.deps.log ?? ((line: string) => console.log(line));
     try {
-      const result = await runCatchUpWithRepair(
+      const result = await runCatchUpWithTimeout(
         { points: request.eligible, budget: request.budget },
         this.ledger,
         fn,
         log,
+        this.deps.catchUpTimeoutMs ?? CATCH_UP_TIMEOUT_MS,
       );
-      if (result.ok) {
+      if (result.timedOut) {
+        this.apply(schedule(this.ledger));
+        this.addEvent('catch-up timed out, used plain plan');
+        log(JSON.stringify({ message: 'catch-up timed out, used plain plan' }));
+      } else if (result.ok) {
         const applied = this.applyCatchUp(result.candidate, request.eligible, request.dropIds);
         this.model = result.reply?.model ?? '';
         this.rewriteMs = result.reply?.totalMs ?? 0;
@@ -133,8 +139,9 @@ export class Session extends SessionBase {
       this.shortened.add(id);
     }
     const snapshot = this.coverage.snapshot();
-    this.script = buildScript(this.ledger.points);
-    this.coverage = new Coverage(buildScript(this.ledger.points, true));
+    const matching = matchingPoints(this.ledger, this.originals);
+    this.script = buildScript(matching);
+    this.coverage = new Coverage(buildScript(matching, true));
     this.coverage.restore(snapshot);
     this.align = rewindAlign(this.script, oldScript, oldPosition);
     this.baseline = this.ledger;
@@ -165,35 +172,21 @@ export class Session extends SessionBase {
   }
 
   private async bridge(): Promise<void> {
-    const next = this.ledger.points.find((point) => point.id === this.order[0]);
-    if (!next || next.text.trim().split(/\s+/).filter(Boolean).length < 5) {
-      return;
-    }
     this.rewriting = true;
     this.error = '';
-    const started = this.nowMs();
-    try {
-      const outcome = await (this.deps.bridgeFn ?? requestBridge)({
-        ledger: this.ledger,
-        spoken: this.finalSpoken.length > 0 ? this.finalSpoken : this.ledger.spoken,
-        nextText: next.text,
-      });
-      this.rewriting = false;
-      this.model = outcome.model;
-      this.rewriteMs = Math.round(this.nowMs() - started);
-      const text = outcome.text.trim();
-      if (outcome.ok && !repeatsPoint(text, next.text)) {
-        this.bridgeText = text;
-        this.addEvent('bridge shown: ' + text);
-      } else if (outcome.ok) {
-        this.bridgeText = '';
-        this.error = 'bridge rejected: repeats the next point';
-      } else {
-        this.error = 'bridge rejected: ' + (outcome.failure ?? 'check');
-      }
-    } catch (error) {
-      this.rewriting = false;
-      this.error = error instanceof Error ? error.message : String(error);
-    }
+    const result = await runBridge({
+      ledger: this.ledger,
+      order: this.order,
+      finalSpoken: this.finalSpoken,
+      bridgeFn: this.deps.bridgeFn,
+      nowMs: () => this.nowMs(),
+    });
+    this.rewriting = false;
+    if (!result) return;
+    this.bridgeText = result.bridgeText;
+    this.model = result.model;
+    this.rewriteMs = result.rewriteMs;
+    this.error = result.error;
+    if (result.shown) this.addEvent('bridge shown: ' + result.bridgeText);
   }
 }

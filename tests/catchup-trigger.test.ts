@@ -119,7 +119,11 @@ describe('catch-up trigger', () => {
     session.tick(6);
     expect(session.catchUpCount).toBe(1);
     const firstLine = points[0].text.split(' ');
-    for (let index = 0; index < 10; index += 1) session.hear([firstLine[index]]);
+    session.hear([firstLine[0]]);
+    for (let index = 1; index < 11; index += 1) {
+      session.tick(0.6);
+      session.hear([firstLine[index]]);
+    }
     expect(session.catchUpCount).toBe(2);
     await flush();
   });

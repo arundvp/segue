@@ -23,7 +23,7 @@ describe('catch-up line length and negation', () => {
 
   it('accepts without as preserving the original negation', () => {
     const original = 'We should not remove a security check or skip the review step.';
-    const line = 'We cut the review without removing a security check.';
+    const line = 'We should not skip the review without removing a security check.';
     const points: CatchUpPoint[] = [{ id: 'p1', text: original, must: true, words: 12 }];
     expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 12)).toBe('pass');
   });
@@ -39,7 +39,7 @@ describe('catch-up line length and negation', () => {
 describe('catch-up repair call', () => {
   const original = 'We do not remove the security check from the flow today at all ever.';
   const badLine = 'We cut the flow and remove the security check today.';
-  const goodLine = 'We cut the flow without removing a security check.';
+  const goodLine = 'We cut the flow today without removing a security check ever.';
   const points = [
     { id: 'p1', text: 'frozen one line here now.', must: true },
     { id: 'p2', text: 'frozen two line here now.', must: true },
@@ -108,5 +108,33 @@ describe('catch-up repair call', () => {
     expect(calls).toHaveLength(4);
     expect(session.state.keptReason).toContain("kept original (negation: p3 lost 'not')");
     expect(session.state.events[0]).toContain('catch-up kept original');
+  });
+});
+describe('catch-up sentence quality', () => {
+  const original = 'We cut the steps from fourteen to five and the time from nine days to two without removing a security check.';
+  const points: CatchUpPoint[] = [{ id: 'p1', text: original, must: true, words: 21 }];
+
+  it('rejects a semicolon line', () => {
+    const line = 'Fourteen to five; nine days to two; security check not removed.';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 16)).toBe('sentence');
+  });
+
+  it('passes a full spoken sentence', () => {
+    expect(verifyCatchUp(cand([['p1', original]]), ledger(points), points, 24)).toBe('pass');
+  });
+
+  it('rejects a line with fewer than 8 words', () => {
+    const shortPoints: CatchUpPoint[] = [
+      { id: 'p1', text: 'We should keep the review step and the security check every day.', must: true, words: 12 },
+    ];
+    const line = 'We keep the review step every day.';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(shortPoints), shortPoints, 10)).toBe('sentence');
+  });
+
+  it('rejects a line that keeps less than 65% of the original non-common words', () => {
+    const source = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima';
+    const sparse: CatchUpPoint[] = [{ id: 'p1', text: source, must: true, words: 12 }];
+    const line = 'alpha bravo charlie delta echo mike november oscar papa';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(sparse), sparse, 14)).toBe('sentence');
   });
 });

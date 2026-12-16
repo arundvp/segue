@@ -3,8 +3,8 @@ import { createLedger, markSaid } from '../src/ledger';
 import { inspectCatchUp, numbersMatch, numbersMatchDetail, selectCatchUp, verifyCatchUp, type CatchUpCandidate, type CatchUpPoint } from '../src/verifier';
 
 const base: CatchUpPoint[] = [
-  { id: 'p1', text: 'We cut the steps from fourteen to five.', must: true, words: 8 },
-  { id: 'p2', text: 'The support team wrote down every step.', must: false, words: 7 },
+  { id: 'p1', text: 'We cut the steps from fourteen to five for the team today.', must: true, words: 12 },
+  { id: 'p2', text: 'The support team wrote down every step a new customer had to take.', must: false, words: 13 },
 ];
 
 const ledger = (points: CatchUpPoint[] = base) => createLedger(points.map(({ id, text, must }) => ({ id, text, must })), 60);
@@ -15,56 +15,56 @@ const cand = (lines: Array<[string, string]>, drops: string[] = []): CatchUpCand
 });
 
 const good = cand([
-  ['p1', 'We cut steps from fourteen to five.'],
-  ['p2', 'Support team wrote every step.'],
+  ['p1', 'We cut the steps from fourteen to five for the team.'],
+  ['p2', 'Support team wrote down every step a new customer.'],
 ]);
 
 describe('verifyCatchUp structure (a)', () => {
   it('passes a candidate with every must-say point and optional drops', () => {
-    expect(verifyCatchUp(good, ledger(), base, 15)).toBe('pass');
-    const dropped = cand([['p1', 'We cut steps from fourteen to five.']], ['p2']);
-    expect(verifyCatchUp(dropped, ledger(), base, 10)).toBe('pass');
+    expect(verifyCatchUp(good, ledger(), base, 30)).toBe('pass');
+    const dropped = cand([['p1', 'We cut the steps from fourteen to five for the team.']], ['p2']);
+    expect(verifyCatchUp(dropped, ledger(), base, 15)).toBe('pass');
   });
 
   it('fails a missing must-say point', () => {
-    const candidate = cand([['p2', 'Support team wrote every step.']]);
-    expect(verifyCatchUp(candidate, ledger(), base, 15)).toBe('must-say');
+    const candidate = cand([['p2', 'Support team wrote down every step a new customer.']]);
+    expect(verifyCatchUp(candidate, ledger(), base, 30)).toBe('must-say');
   });
 
   it('fails a dropped must-say point', () => {
-    const candidate = cand([['p2', 'Support team wrote every step.']], ['p1']);
-    expect(verifyCatchUp(candidate, ledger(), base, 15)).toBe('drop');
+    const candidate = cand([['p2', 'Support team wrote down every step a new customer.']], ['p1']);
+    expect(verifyCatchUp(candidate, ledger(), base, 30)).toBe('drop');
   });
 
   it('fails unknown, said and duplicate ids', () => {
-    const unknown = cand([['p1', 'We cut steps from fourteen to five.'], ['p9', 'extra']]);
-    expect(verifyCatchUp(unknown, ledger(), base, 15)).toBe('unknown');
-    const said = cand([['p1', 'We cut steps from fourteen to five.'], ['p2', 'Support team wrote every step.']]);
-    expect(verifyCatchUp(said, markSaid(ledger(), 'p2'), base, 15)).toBe('already-said');
-    const duplicate = cand([['p1', 'We cut steps from fourteen to five.'], ['p1', 'We cut steps.']]);
-    expect(verifyCatchUp(duplicate, ledger(), base, 15)).toBe('duplicate');
+    const unknown = cand([['p1', 'We cut the steps from fourteen to five for the team.'], ['p9', 'extra words here for the line']]);
+    expect(verifyCatchUp(unknown, ledger(), base, 30)).toBe('unknown');
+    const said = cand([['p1', 'We cut the steps from fourteen to five for the team.'], ['p2', 'Support team wrote down every step a new customer.']]);
+    expect(verifyCatchUp(said, markSaid(ledger(), 'p2'), base, 30)).toBe('already-said');
+    const duplicate = cand([['p1', 'We cut the steps from fourteen to five for the team.'], ['p1', 'We cut the steps from fourteen to five.']]);
+    expect(verifyCatchUp(duplicate, ledger(), base, 30)).toBe('duplicate');
   });
 });
 
 describe('verifyCatchUp budget (b)', () => {
   it('passes at or under budget and at least 60%', () => {
-    expect(verifyCatchUp(good, ledger(), base, 15)).toBe('pass');
+    expect(verifyCatchUp(good, ledger(), base, 30)).toBe('pass');
   });
 
   it('fails over budget or under 60%', () => {
-    expect(verifyCatchUp(good, ledger(), base, 10)).toBe('budget');
-    expect(verifyCatchUp(good, ledger(), base, 30)).toBe('budget');
+    expect(verifyCatchUp(good, ledger(), base, 15)).toBe('budget');
+    expect(verifyCatchUp(good, ledger(), base, 40)).toBe('budget');
   });
 });
 
 describe('verifyCatchUp line length (c)', () => {
   it('passes a line no longer than its original', () => {
-    expect(verifyCatchUp(good, ledger(), base, 15)).toBe('pass');
+    expect(verifyCatchUp(good, ledger(), base, 30)).toBe('pass');
   });
 
   it('fails a line longer than its original', () => {
-    const longer = cand([['p1', 'We cut the steps from fourteen to five now.']], ['p2']);
-    expect(verifyCatchUp(longer, ledger(), base, 12)).toBe('line-length');
+    const longer = cand([['p1', 'We cut the steps from fourteen to five for the team today now.']], ['p2']);
+    expect(verifyCatchUp(longer, ledger(), base, 20)).toBe('line-length');
   });
 
   it('passes a 23-word line when the original is 30 words', () => {
@@ -77,7 +77,7 @@ describe('verifyCatchUp line length (c)', () => {
 
 describe('verifyCatchUp numbers (d)', () => {
   it('passes equivalent numbers written differently', () => {
-    expect(verifyCatchUp(good, ledger(), base, 15)).toBe('pass');
+    expect(verifyCatchUp(good, ledger(), base, 30)).toBe('pass');
   });
 
   it('ignores one, first and second when written as words', () => {
@@ -133,60 +133,65 @@ describe('verifyCatchUp numbers (d)', () => {
 
 describe('verifyCatchUp names (e)', () => {
   it('passes when no new capitalized word appears after the first', () => {
-    const points: CatchUpPoint[] = [{ id: 'p1', text: 'We cut the steps.', must: true, words: 4 }];
-    expect(verifyCatchUp(cand([['p1', 'We cut']]), ledger(points), points, 5)).toBe('pass');
+    const points: CatchUpPoint[] = [{ id: 'p1', text: base[0].text, must: true, words: 12 }];
+    const line = 'We cut the steps from fourteen to five for the team.';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 15)).toBe('pass');
   });
 
   it('fails an added name', () => {
-    const points: CatchUpPoint[] = [{ id: 'p1', text: 'We cut the steps.', must: true, words: 4 }];
-    expect(verifyCatchUp(cand([['p1', 'We Priya']]), ledger(points), points, 5)).toBe('names');
+    const points: CatchUpPoint[] = [{ id: 'p1', text: base[0].text, must: true, words: 12 }];
+    const line = 'We cut the steps from fourteen to five for Priya team today.';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 15)).toBe('names');
   });
 });
 
 describe('verifyCatchUp negation (f)', () => {
-  const points: CatchUpPoint[] = [{ id: 'p1', text: 'We did not keep the old flow.', must: true, words: 7 }];
+  const original = 'We did not keep the old flow because the team still needed it every day.';
+  const points: CatchUpPoint[] = [{ id: 'p1', text: original, must: true, words: 15 }];
 
   it('passes when the negation is kept', () => {
-    expect(verifyCatchUp(cand([['p1', 'We not keep']]), ledger(points), points, 5)).toBe('pass');
+    const line = 'We did not keep the old flow because the team needed it every day.';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 20)).toBe('pass');
   });
 
   it('fails when the negation is removed', () => {
-    expect(verifyCatchUp(cand([['p1', 'We kept the flow.']]), ledger(points), points, 6)).toBe('negation');
+    const line = 'We kept the old flow because the team needed it every day.';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 20)).toBe('negation');
   });
 });
 
 describe('verifyCatchUp overlap (g)', () => {
   const points: CatchUpPoint[] = [
-    { id: 'p1', text: 'alpha bravo charlie delta echo foxtrot golf hotel india juliet', must: true, words: 10 },
+    { id: 'p1', text: 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima', must: true, words: 12 },
   ];
 
   it('passes when at least half the non-common words come from the original', () => {
-    const line = 'alpha bravo charlie delta echo foxtrot';
-    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 10)).toBe('pass');
+    const line = 'alpha bravo charlie delta echo foxtrot golf hotel india';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 14)).toBe('pass');
   });
 
   it('fails when fewer than half come from the original', () => {
-    const line = 'alpha epsilon zeta eta theta iota';
-    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 10)).toBe('coverage');
+    const line = 'alpha epsilon zeta eta theta iota kappa lambda mu';
+    expect(verifyCatchUp(cand([['p1', line]]), ledger(points), points, 14)).toBe('coverage');
   });
 });
 
 describe('selectCatchUp', () => {
   it('picks the passing candidate closest to the budget', () => {
-    const near = cand([['p1', 'We cut the steps from fourteen to five.']], ['p2']);
-    const invalid = cand([['p2', 'Support team wrote every step.']]);
-    const result = selectCatchUp([near, good, invalid], ledger(), base, 12);
+    const near = cand([['p1', base[0].text]], ['p2']);
+    const invalid = cand([['p2', 'Support team wrote down every step a new customer.']]);
+    const result = selectCatchUp([near, good, invalid], ledger(), base, 20);
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.words).toBe(12);
+    if (result.ok) expect(result.words).toBe(20);
   });
 
   it('reports reasons when every candidate fails', () => {
-    const result = selectCatchUp([invalidCandidate()], ledger(), base, 12);
+    const result = selectCatchUp([invalidCandidate()], ledger(), base, 20);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reasons).toEqual(['must-say']);
   });
 });
 
 function invalidCandidate(): CatchUpCandidate {
-  return cand([['p2', 'Support team wrote every step.']]);
+  return cand([['p2', 'Support team wrote down every step a new customer.']]);
 }

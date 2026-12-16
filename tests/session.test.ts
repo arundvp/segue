@@ -179,6 +179,15 @@ describe('Session', () => {
     expect(session.state.ledger.paceWpm).toBe(150);
     session.tick(5);
     session.hear(['beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa']);
-    expect(session.state.ledger.paceWpm).toBe(100);
+    expect(session.state.ledger.paceWpm).toBe(120);
+  });
+  it('measures pace from the first spoken word, ignoring silence before it', () => {
+    const session = new Session(points, 60);
+    session.tick(10);
+    for (let index = 0; index < 14; index += 1) {
+      session.hear(['alpha']);
+      session.tick(60 / 160);
+    }
+    expect(Math.round(session.state.ledger.paceWpm)).toBe(160);
   });
 });

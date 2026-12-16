@@ -5,19 +5,15 @@ import { canonicalizeWords, numberKey } from './numbers.ts';
 export interface CatchUpPoint { id: string; text: string; must: boolean; words: number; }
 export interface CatchUpLine { id: string; text: string; }
 export interface CatchUpCandidate { lines: CatchUpLine[]; drops: string[]; }
-export type CatchUpCheck = 'unknown' | 'already-said' | 'duplicate' | 'drop' | 'must-say' | 'budget' | 'line-limit' | 'line-length' | 'numbers' | 'names' | 'negation' | 'coverage';
+export type CatchUpCheck = 'unknown' | 'already-said' | 'duplicate' | 'drop' | 'must-say' | 'budget' | 'line-limit' | 'line-length' | 'numbers' | 'names' | 'negation' | 'coverage' | 'sentence';
 export type CatchUpResult = 'pass' | CatchUpCheck;
 export interface CatchUpFailure { check: CatchUpCheck; pointId?: string; token?: string; message: string; }
 export const MINIMUM_BUDGET = 10;
 export const MINIMUM_RATIO = 0.6;
 export type CatchUpMode = 'normal' | 'minimum';
-export function catchUpMode(budget: number): CatchUpMode {
-  return budget < MINIMUM_BUDGET ? 'minimum' : 'normal';
-}
+export function catchUpMode(budget: number): CatchUpMode { return budget < MINIMUM_BUDGET ? 'minimum' : 'normal'; }
 
-export function catchUpWords(candidate: CatchUpCandidate): number {
-  return candidate.lines.reduce((total, line) => total + countWords(line.text), 0);
-}
+export function catchUpWords(candidate: CatchUpCandidate): number { return candidate.lines.reduce((total, line) => total + countWords(line.text), 0); }
 
 const IGNORED_NUMBER_WORDS = new Set(['one', 'first', 'second']);
 
@@ -41,18 +37,14 @@ export function numbersMatchDetail(original: string, line: string): NumberMatchD
   return { ok: true };
 }
 
-export function numbersMatch(original: string, line: string): boolean {
-  return numbersMatchDetail(original, line).ok;
-}
+export function numbersMatch(original: string, line: string): boolean { return numbersMatchDetail(original, line).ok; }
 
 function negationWord(word: string): boolean {
   const lower = word.toLowerCase().replace(/[^a-z']/g, '');
   return lower === 'not' || lower === 'no' || lower === 'never' || lower === 'without' || lower.includes("n't");
 }
 
-export function hasNegation(text: string): boolean {
-  return text.split(/\s+/).some(negationWord);
-}
+export function hasNegation(text: string): boolean { return text.split(/\s+/).some(negationWord); }
 
 function namesOffending(original: string, line: string): string | null {
   const source = new Set(original.split(/\s+/).map(normalize).filter(Boolean));
@@ -63,9 +55,7 @@ function namesOffending(original: string, line: string): string | null {
   return null;
 }
 
-export function namesAllowed(original: string, line: string): boolean {
-  return namesOffending(original, line) === null;
-}
+export function namesAllowed(original: string, line: string): boolean { return namesOffending(original, line) === null; }
 
 export function minimumLineFloor(original: string): number { return numberEntries(original).size; }
 export function minimumLineLimit(original: string): number { return Math.max(Math.floor(countWords(original) * MINIMUM_RATIO), minimumLineFloor(original)); }
@@ -83,17 +73,25 @@ function overlapOffending(original: string, line: string): string | null {
   return lineWords.find((word) => !source.some((candidate) => fuzzyMatch(word, candidate))) ?? lineWords[0];
 }
 
-export function overlapEnough(original: string, line: string): boolean {
-  return overlapOffending(original, line) === null;
+export function overlapEnough(original: string, line: string): boolean { return overlapOffending(original, line) === null; }
+
+export function sentenceAllowed(originalText: string, line: CatchUpLine): boolean { return sentenceFailure(originalText, line) === null; }
+
+function sentenceFailure(originalText: string, line: CatchUpLine): CatchUpFailure | null {
+  if (line.text.includes(';')) return fail('sentence', 'sentence: ' + line.id + " contains ';'", line.id, ';');
+  const words = line.text.split(/\s+/).filter(Boolean);
+  if (words.length < 8) return fail('sentence', 'sentence: ' + line.id + ' has ' + words.length + ' words (minimum 8)', line.id, String(words.length));
+  const source = nonCommon(originalText);
+  if (source.length === 0) return null;
+  const kept = source.filter((word) => words.some((candidate) => fuzzyMatch(word, candidate)));
+  if (kept.length / source.length >= 0.65) return null;
+  const missing = source.find((word) => !words.some((candidate) => fuzzyMatch(word, candidate))) ?? source[0];
+  return fail('sentence', 'sentence: ' + line.id + ' keeps ' + Math.round((kept.length / source.length) * 100) + '% of original words (needs 65%)', line.id, missing);
 }
 
-function fail(check: CatchUpCheck, message: string, pointId?: string, token?: string): CatchUpFailure {
-  return { check, message, pointId, token };
-}
+function fail(check: CatchUpCheck, message: string, pointId?: string, token?: string): CatchUpFailure { return { check, message, pointId, token }; }
 
-export function checkStructure(candidate: CatchUpCandidate, ledger: Ledger, points: CatchUpPoint[]): CatchUpResult {
-  return structureFailure(candidate, ledger, points)?.check ?? 'pass';
-}
+export function checkStructure(candidate: CatchUpCandidate, ledger: Ledger, points: CatchUpPoint[]): CatchUpResult { return structureFailure(candidate, ledger, points)?.check ?? 'pass'; }
 
 function structureFailure(candidate: CatchUpCandidate, ledger: Ledger, points: CatchUpPoint[]): CatchUpFailure | null {
   const ledgerById = new Map(ledger.points.map((point) => [point.id, point]));
@@ -170,6 +168,10 @@ export function inspectCatchUp(
   for (const line of candidate.lines) {
     const token = overlapOffending(original(line.id), line.text);
     if (token !== null) return fail('coverage', 'coverage: ' + line.id + " '" + token + "'", line.id, token);
+  }
+  for (const line of candidate.lines) {
+    const sentence = sentenceFailure(original(line.id), line);
+    if (sentence) return sentence;
   }
   return null;
 }

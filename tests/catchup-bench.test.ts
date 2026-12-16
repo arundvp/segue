@@ -15,7 +15,7 @@ const fixture = (id: string) =>
 
 const allChecks = {
   structure: true, budget: true, 'line-length': true, numbers: true,
-  names: true, negation: true, coverage: true,
+  names: true, negation: true, coverage: true, sentence: true,
 };
 
 describe('runCatchUpScenario', () => {

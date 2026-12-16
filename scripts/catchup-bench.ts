@@ -2,11 +2,11 @@ import { countWords, type Ledger, type PointInput } from '../src/ledger.ts';
 import { Session } from '../src/session.ts';
 import { tokensPerSecond, type BridgeOutcome, type CatchUpReply } from '../src/planner.ts';
 import {
-  catchUpMode, catchUpWords, checkStructure, hasNegation, minimumLineFloor, minimumLineLimit, namesAllowed, numbersMatch, overlapEnough,
+  catchUpMode, catchUpWords, checkStructure, hasNegation, minimumLineFloor, minimumLineLimit, namesAllowed, numbersMatch, overlapEnough, sentenceAllowed,
   type CatchUpPoint,
 } from '../src/verifier.ts';
 
-export const CATCH_UP_CHECKS = ['structure', 'budget', 'line-length', 'numbers', 'names', 'negation', 'coverage'] as const;
+export const CATCH_UP_CHECKS = ['structure', 'budget', 'line-length', 'numbers', 'names', 'negation', 'coverage', 'sentence'] as const;
 export type CatchUpCheckLabel = (typeof CATCH_UP_CHECKS)[number];
 
 export interface CatchUpFixture {
@@ -89,6 +89,7 @@ export function checkCatchUpCandidate(
     names: known && lines.every((line) => namesAllowed(original(line.id), line.text)),
     negation: known && lines.every((line) => !hasNegation(original(line.id)) || hasNegation(line.text)),
     coverage: known && lines.every((line) => overlapEnough(original(line.id), line.text)),
+    sentence: known && lines.every((line) => sentenceAllowed(original(line.id), line)),
   };
 }
 
