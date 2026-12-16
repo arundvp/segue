@@ -8,6 +8,7 @@ export default defineConfig({
       '/plan': target,
       '/config': target,
       '/transcribe': target,
+      '/ws': { target: 'ws://127.0.0.1:8787', ws: true },
     },
   },
   test: {

@@ -2,6 +2,7 @@ import { Session } from './session.ts';
 import type { SessionState } from './view.ts';
 import { startMic, type Mic } from './sources/mic.ts';
 import { startWhisper, type Whisper } from './sources/whisper.ts';
+import { startStream, type Stream } from './sources/stream.ts';
 import type { PointInput } from './ledger.ts';
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -53,7 +54,7 @@ export function startUi(): void {
   const chipsZone = byId('chips');
 
   let session: Session | null = null;
-  let mic: Mic | Whisper | null = null;
+  let mic: Mic | Whisper | Stream | null = null;
   let timer: number | null = null;
   let speechError = '';
   let quiet = 0;
@@ -141,7 +142,9 @@ export function startUi(): void {
       if (session !== active) return;
       const source = config.speechSource === 'whisper'
         ? await startWhisper({ onWords, onError })
-        : startMic({ onWords, onError }, undefined, config.speechLang || 'en-IN');
+        : config.speechSource === 'local'
+          ? await startStream({ onWords, onError })
+          : startMic({ onWords, onError }, undefined, config.speechLang || 'en-IN');
       if (session !== active) {
         source.stop();
         return;
@@ -189,10 +192,7 @@ export function startUi(): void {
     served.textContent = '';
     error.textContent = '';
     finished = false;
-    fill(spokenZone, []);
-    fill(missedZone, []);
-    fill(frozenZone, []);
-    fill(plannedZone, []);
+    [spokenZone, missedZone, frozenZone, plannedZone].forEach((zone) => fill(zone, []));
     chipsZone.replaceChildren();
   });
 }

@@ -1,6 +1,8 @@
 import express from 'express';
 import { transcribeRouter } from './transcribe.ts';
 import { pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
+import { attachTranscribeSocket } from './ws.ts';
 
 const MODEL = 'auto';
 const BASE_URL = 'https://api.fireworks.ai/inference/v1';
@@ -124,7 +126,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.get('/config', (_request, response) => {
     response.json({
-      speechSource: process.env.SPEECH_SOURCE === 'whisper' ? 'whisper' : 'chrome',
+      speechSource: process.env.SPEECH_SOURCE === 'whisper' ? 'whisper' : process.env.SPEECH_SOURCE === 'local' ? 'local' : 'chrome',
       speechLang: process.env.SPEECH_LANG || 'en-IN',
     });
   });
@@ -180,7 +182,9 @@ export function createApp(options: AppOptions = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 8787);
-  createApp().listen(port, '127.0.0.1', () => {
+  const server = createServer(createApp());
+  attachTranscribeSocket(server);
+  server.listen(port, '127.0.0.1', () => {
     console.log('segue server on http://localhost:' + port);
   });
 }

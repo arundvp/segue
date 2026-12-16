@@ -219,6 +219,14 @@ describe('GET /config', () => {
     });
   });
 
+  it('reports local when configured', async () => {
+    vi.stubEnv('SPEECH_SOURCE', 'local');
+    await withServer({ log: () => {} }, async (base) => {
+      const res = await fetch(base + '/config');
+      expect(await res.json()).toEqual({ speechSource: 'local', speechLang: 'en-IN' });
+    });
+  });
+
   it('reports whisper when configured', async () => {
     vi.stubEnv('SPEECH_SOURCE', 'whisper');
     await withServer({ log: () => {} }, async (base) => {
