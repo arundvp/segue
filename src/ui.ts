@@ -90,8 +90,8 @@ export function startUi(): void {
     error.textContent = speechError || state.error || (quiet >= 6
       ? 'No speech detected yet. Check Chrome’s microphone permission and selected input.'
       : '');
-    fill(spokenZone, state.partial ? [...state.transcript, state.partial] : state.transcript);
-    fill(missedZone, state.missed.length > 0 ? [state.missed.join(' ')] : []);
+    fill(spokenZone, state.transcript);
+    fill(missedZone, state.missed);
     fill(bridgeZone, state.bridge ? [state.bridge] : []);
     fill(frozenZone, state.frozen);
     fill(plannedZone, done && state.planned.length === 0 ? ['All points covered.'] : state.planned.map((line) => line.id + ' · ' + line.text));

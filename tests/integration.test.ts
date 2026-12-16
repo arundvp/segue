@@ -64,10 +64,13 @@ describe('full session over every fixture and variant', () => {
     expect(checkBridge(session.state.bridge, session.state.ledger, session.state.ledger.spoken)).toBe('pass');
   });
 
-  it('skip records the omitted must-say words as missed', () => {
+  it('skip lists the passed must-say point by its text and nothing else', () => {
     const { session, talk } = run('talk-1', 'skip');
-    const skipped = talk.points[4].text.split(/\s+/).slice(0, 3);
-    expect(session.state.missed.join(' ')).toContain(skipped[0]);
+    expect(session.state.missed).toContain(talk.points[4].text);
+    for (const text of session.state.missed) {
+      const point = talk.points.find((candidate: { text: string }) => candidate.text === text);
+      expect(point?.must).toBe(true);
+    }
   });
 
   it('slow drops optional points instead of shortening them', () => {

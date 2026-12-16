@@ -1,5 +1,5 @@
 import type { Point } from './ledger.ts';
-import { numberValue } from './numbers.ts';
+import { canonicalizeWords, numberKey } from './numbers.ts';
 
 export const WINDOW = 40;
 export const UNMATCHED_LIMIT = 6;
@@ -50,10 +50,8 @@ export function buildScript(points: Point[]): ScriptWord[] {
     if (point.status !== 'pending') {
       continue;
     }
-    for (const word of point.text.split(/\s+/)) {
-      if (word) {
-        words.push({ word, pointId: point.id });
-      }
+    for (const word of canonicalizeWords(point.text.split(/\s+/).filter(Boolean))) {
+      words.push({ word, pointId: point.id });
     }
   }
   return words;
@@ -89,10 +87,15 @@ export function fuzzyMatch(heard: string, scriptWord: string): boolean {
   if (a === b) {
     return true;
   }
-  const numberA = numberValue(a);
-  const numberB = numberValue(b);
-  if (numberA !== null && numberB !== null && numberA === numberB) {
-    return true;
+  const keyA = numberKey(heard);
+  const keyB = numberKey(scriptWord);
+  if (keyA !== null && keyB !== null) {
+    if (keyA === keyB) {
+      return true;
+    }
+    const shorter = a.length <= b.length ? a : b;
+    const longer = a.length <= b.length ? b : a;
+    return shorter.length >= 3 && longer.startsWith(shorter) && longer.length - shorter.length <= 8;
   }
   const limit = Math.max(a.length, b.length) <= 5 ? 1 : 2;
   if (Math.abs(a.length - b.length) <= limit && editDistance(a, b) <= limit) {

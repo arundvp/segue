@@ -1,32 +1,16 @@
 import {
-  advanceClock,
-  createLedger,
-  markSaid,
-  markSpoken,
-  pendingPoints,
-  setFrozenLines,
-  setPace,
-  setState,
-  wordBudget,
-  type Ledger,
-  type PointInput,
+  advanceClock, createLedger, markSaid, markSpoken, pendingPoints, setFrozenLines,
+  setPace, setState, wordBudget, type Ledger, type PointInput,
 } from './ledger.ts';
-import {
-  alignWord,
-  buildScript,
-  initialAlignState,
-  type AlignState,
-  type ScriptWord,
-} from './aligner.ts';
+import { alignWord, buildScript, initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
 import { requestBridge, schedule, shouldRewrite, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
+import { canonicalizeWords } from './numbers.ts';
 import { chipsFor, plannedForDisplay, repeatsPoint, nextOrder, frozenTexts, FROZEN_COUNT, type SessionState } from './view.ts';
 
 export interface SessionDeps {
-  now?: () => number;
-  offScriptDelayMs?: number;
-  cooldownMs?: number;
+  now?: () => number; offScriptDelayMs?: number; cooldownMs?: number;
   bridgeFn?: (input: { ledger: Ledger; spoken: string[]; nextText: string }) => Promise<BridgeOutcome>;
 }
 
@@ -50,7 +34,7 @@ export class Session {
   private finalSpoken: string[] = [];
   private order: string[] = [];
   private frozen: string[] = [];
-  private missed: string[] = [];
+  private missedIds: string[] = [];
   private bridgeText = '';
   private model = '';
   private rewriteMs = 0;
@@ -72,13 +56,13 @@ export class Session {
   }
 
   get state(): SessionState {
-    const { ledger, missed } = this;
+    const { ledger } = this;
     const pending = pendingPoints(ledger);
     const order = this.order.length ? this.order : pending.map((point) => point.id);
     return {
       ledger,
       frozen: this.order.length ? this.frozen : pending.slice(0, FROZEN_COUNT).map((point) => point.text),
-      missed,
+      missed: this.missedIds.map((id) => ledger.points.find((point) => point.id === id)?.text ?? '').filter(Boolean),
       planned: plannedForDisplay(order, ledger),
       chips: chipsFor(ledger, order),
       bridge: this.bridgeText, partial: this.buffer.join(' '), transcript: this.transcript,
@@ -94,21 +78,19 @@ export class Session {
 
   hear(words: string[]): void {
     for (const raw of words) {
-      const stateBefore = this.ledger.state;
       this.spokenWords += 1;
       this.pushSentenceWord(raw);
-      const heard = alignWord(this.align, raw, this.script);
+    }
+    for (const word of canonicalizeWords(words)) {
+      const stateBefore = this.ledger.state;
+      const heard = alignWord(this.align, word, this.script);
       this.align = heard.state;
-      this.coverage.observe(raw);
-      if (heard.event === 'SKIPPED' && heard.missed.length > 0) this.missed = [...this.missed, ...heard.missed].slice(-100);
-      if (heard.event !== 'ON_SCRIPT') {
-        this.ledger = setState(this.ledger, heard.event);
-      } else if (this.ledger.state !== 'ON_SCRIPT') {
-        this.ledger = setState(this.ledger, 'ON_SCRIPT');
-      }
+      this.coverage.observe(word);
+      if (heard.event === 'SKIPPED') this.recordSkipped(heard.skipped);
+      if (heard.event !== 'ON_SCRIPT') this.ledger = setState(this.ledger, heard.event);
+      else if (this.ledger.state !== 'ON_SCRIPT') this.ledger = setState(this.ledger, 'ON_SCRIPT');
       if (this.ledger.state !== stateBefore) {
-        const off = this.ledger.state !== 'ON_SCRIPT';
-        this.offSince = off ? (this.offSince ?? this.nowMs()) : null;
+        this.offSince = this.ledger.state !== 'ON_SCRIPT' ? (this.offSince ?? this.nowMs()) : null;
       }
     }
     this.markCompleted();
@@ -116,16 +98,31 @@ export class Session {
     this.maybeRewrite();
   }
 
-  addFinalSentence(text: string): void { const parts = text.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean); if (parts.length > 0) this.finalSpoken = [...this.finalSpoken, ...parts].slice(-3); }
+  addFinalSentence(text: string): void {
+    const parts = text.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
+    if (parts.length === 0) return;
+    this.finalSpoken = [...this.finalSpoken, ...parts].slice(-3);
+    for (const part of parts) {
+      this.transcript = [...this.transcript, part];
+      for (const word of canonicalizeWords(part.split(/\s+/).filter(Boolean))) this.coverage.observe(word);
+    }
+    this.markCompleted();
+  }
   stop(): void {}
 
   private markCompleted(): void {
-    const { said, missing } = this.coverage.completion(this.ledger, this.align.matched);
+    const { said } = this.coverage.completion(this.ledger, this.align.matched);
     for (const id of said) this.ledger = markSaid(this.ledger, id);
     if (said.length > 0 && this.order.length > 0) { this.order = nextOrder(this.order, this.ledger); this.frozen = frozenTexts(this.order, this.ledger); this.ledger = setFrozenLines(this.ledger, this.frozen); }
     if (pendingPoints(this.ledger).length === 0) this.bridgeText = '';
-    const fresh = missing.filter((word) => !this.missed.includes(word));
-    if (fresh.length > 0) this.missed = [...this.missed, ...fresh].slice(-100);
+    this.missedIds = this.missedIds.filter((id) => this.ledger.points.some((p) => p.id === id && p.must && p.status === 'pending'));
+  }
+
+  private recordSkipped(ids: string[]): void {
+    for (const id of ids) {
+      const point = this.ledger.points.find((candidate) => candidate.id === id);
+      if (point?.must && point.status === 'pending' && !this.missedIds.includes(id)) this.missedIds = [...this.missedIds, id];
+    }
   }
   private measure(): void {
     if (this.spokenWords < MIN_WORDS_FOR_PACE || this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE) return;
@@ -137,7 +134,6 @@ export class Session {
     this.buffer.push(word);
     if (/[.!?]$/.test(word) || this.buffer.length >= SENTENCE_CAP) {
       const sentence = this.buffer.join(' ');
-      this.transcript = [...this.transcript, sentence];
       this.ledger = markSpoken(this.ledger, sentence);
       this.buffer = [];
     }

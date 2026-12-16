@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLedger } from '../src/ledger';
+import { canonicalizeWords } from '../src/numbers';
 import {
   alignWord,
   buildScript,
@@ -51,7 +52,26 @@ describe('fuzzyMatch', () => {
     expect(fuzzyMatch('5', 'five')).toBe(true);
     expect(fuzzyMatch('9', 'nine')).toBe(true);
     expect(fuzzyMatch('2', 'two')).toBe(true);
+    expect(fuzzyMatch('0', 'zero')).toBe(true);
+    expect(fuzzyMatch('100', 'hundred')).toBe(true);
+    expect(fuzzyMatch('21', 'twenty-one')).toBe(true);
     expect(fuzzyMatch('14', 'fifteen')).toBe(false);
+    expect(fuzzyMatch('14', '15')).toBe(false);
+  });
+
+  it('matches ordinals, percentages and decades', () => {
+    expect(fuzzyMatch('1st', 'first')).toBe(true);
+    expect(fuzzyMatch('21st', 'twenty-first')).toBe(true);
+    expect(fuzzyMatch('20%', 'twenty percent')).toBe(true);
+    expect(fuzzyMatch('90s', 'nineties')).toBe(true);
+    expect(fuzzyMatch('one', 'first')).toBe(false);
+  });
+
+  it('canonicalizes multiword numbers and percentages the same way on both sides', () => {
+    expect(canonicalizeWords(['twenty', 'one'])).toEqual(['n21']);
+    expect(canonicalizeWords(['20%'])).toEqual(['20', 'percent']);
+    expect(canonicalizeWords(['twenty', 'percent'])).toEqual(['twenty', 'percent']);
+    expect(fuzzyMatch(canonicalizeWords(['20%'])[0], canonicalizeWords(['twenty', 'percent'])[0])).toBe(true);
   });
 
   it('ignores case and punctuation', () => {

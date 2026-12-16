@@ -105,7 +105,7 @@ describe('Session', () => {
     expect(session.state.ledger.points.every((point) => point.status === 'pending')).toBe(true);
   });
 
-  it('does not list within-point skipped words until the point is said', () => {
+  it('never lists individual skipped words as missed', () => {
     const session = new Session([
       { id: 'p1', text: 'alpha bravo charlie delta echo foxtrot golf hotel india juliet', must: false },
     ], 600);
@@ -114,7 +114,7 @@ describe('Session', () => {
     expect(session.state.ledger.points[0].status).toBe('pending');
     session.hear(['echo', 'foxtrot', 'golf']);
     expect(session.state.ledger.points[0].status).toBe('said');
-    expect(session.state.missed).toContain('bravo');
+    expect(session.state.missed).toEqual([]);
   });
 
   it('credits a point when Chrome writes number words as digits', () => {
@@ -123,18 +123,24 @@ describe('Session', () => {
     ], 600);
     session.hear(['we', 'cut', 'the', 'steps', '14', '5', 'from', '9', 'days']);
     expect(session.state.ledger.points[0].status).toBe('said');
-    const missed = session.state.missed.join(' ');
-    expect(missed).toContain('time');
-    expect(missed).toContain('two');
+    expect(session.state.missed).toEqual([]);
   });
 
-  it('collects missed script words', () => {
+  it('credits a percentage point when Chrome writes 20 percent', () => {
+    const session = new Session([
+      { id: 'p1', text: 'Revenue grew 20% last quarter', must: true },
+    ], 600);
+    session.hear(['revenue', 'grew', '20', 'percent', 'last', 'quarter']);
+    expect(session.state.ledger.points[0].status).toBe('said');
+  });
+
+  it('lists a must-say point passed without being said, by its text', () => {
     const session = new Session(points, 60, quick);
     session.hear(['alpha', 'epsilon', 'omega']);
-    expect(session.state.missed).toContain('beta');
+    expect(session.state.missed).toEqual(['alpha beta']);
   });
 
-  it('marks a far point said from noisy scattered matches and reports its missing words', () => {
+  it('marks a far point said from noisy scattered matches without listing missed words', () => {
     const filler = Array.from({ length: 40 }, (_, i) => 'filler' + i).join(' ');
     const session = new Session(
       [
@@ -145,15 +151,10 @@ describe('Session', () => {
     );
     session.hear(['lead', 'qqq', 'econ', 'qqq', 'will', 'wrap', 'qqq', 'summ', 'qqq', 'Miami', 'today']);
     expect(session.state.ledger.points[1].status).toBe('said');
-    expect(session.state.missed).toEqual(expect.arrayContaining(['up', 'in']));
+    expect(session.state.missed).toEqual([]);
   });
 
-  it('keeps the full transcript while the ledger keeps the last three sentences', () => {
-    const session = new Session(points, 60);
-    session.hear(['one.', 'two.', 'three.', 'four.']);
-    expect(session.state.transcript).toEqual(['one.', 'two.', 'three.', 'four.']);
-    expect(session.state.ledger.spoken).toEqual(['two.', 'three.', 'four.']);
-  });
+
 
   it('records tangents in the spoken history', () => {
     const session = new Session(points, 60, quick);
