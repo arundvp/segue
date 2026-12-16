@@ -1,6 +1,6 @@
 import {
-  advanceClock, createLedger, markSaid, markSpoken, pendingPoints, setFrozenLines,
-  setPace, setState, wordBudget, type Ledger, type PointInput,
+  advanceClock, countWords, createLedger, cutTarget as cutLedgerTarget, markSaid, markSpoken,
+  pendingPoints, setFrozenLines, setPace, setState, wordBudget, type Ledger, type PointInput,
 } from './ledger.ts';
 import { alignWord, buildScript, initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
 import { requestBridge, schedule, shouldRewrite, type BridgeOutcome } from './planner.ts';
@@ -14,41 +14,20 @@ export interface SessionDeps {
   bridgeFn?: (input: { ledger: Ledger; spoken: string[]; nextText: string }) => Promise<BridgeOutcome>;
 }
 
-const SENTENCE_CAP = 25;
-const MIN_WORDS_FOR_DRIFT = 20;
-const MIN_WORDS_FOR_PACE = 10;
-const MIN_SECONDS_FOR_PACE = 5;
-const MIN_PACE = 60;
-const MAX_PACE = 300;
-const OFF_SCRIPT_DELAY_MS = 3000;
-const COOLDOWN_MS = 10000;
+const SENTENCE_CAP = 25, MIN_WORDS_FOR_DRIFT = 20, MIN_WORDS_FOR_PACE = 10, MIN_SECONDS_FOR_PACE = 5;
+const MIN_PACE = 60, MAX_PACE = 300, OFF_SCRIPT_DELAY_MS = 3000, COOLDOWN_MS = 10000;
+const CATCH_UP_COOLDOWN_MS = 15000, CATCH_UP_MIN_BUDGET = 30, CATCH_UP_OVER_BUDGET = 0.1;
 
 export class Session {
-  private ledger: Ledger;
-  private baseline: Ledger;
-  private align: AlignState = initialAlignState();
-  private script: ScriptWord[];
-  private coverage: Coverage;
-  private buffer: string[] = [];
-  private transcript: string[] = [];
-  private finalSpoken: string[] = [];
-  private order: string[] = [];
-  private frozen: string[] = [];
-  private missedIds: string[] = [];
-  private bridgeText = '';
-  private model = '';
-  private rewriteMs = 0;
-  private rewriting = false;
-  private error = '';
-  private spokenWords = 0;
-  private offSince: number | null = null;
-  private lastRewriteAt = Number.NEGATIVE_INFINITY;
+  private ledger: Ledger; private baseline: Ledger;
+  private align: AlignState = initialAlignState(); private script: ScriptWord[]; private coverage: Coverage;
+  private buffer: string[] = []; private transcript: string[] = []; private finalSpoken: string[] = [];
+  private order: string[] = []; private frozen: string[] = []; private missedIds: string[] = [];
+  private bridgeText = ''; private model = ''; private rewriteMs = 0; private rewriting = false; private error = '';
+  private spokenWords = 0; private offSince: number | null = null; private lastRewriteAt = Number.NEGATIVE_INFINITY;
+  private lastCatchUpAt = Number.NEGATIVE_INFINITY; private catchUps = 0;
 
-  constructor(
-    points: PointInput[],
-    targetSec: number,
-    private deps: SessionDeps = {},
-  ) {
+  constructor(points: PointInput[], targetSec: number, private deps: SessionDeps = {}) {
     this.ledger = createLedger(points, targetSec);
     this.baseline = this.ledger;
     this.script = buildScript(this.ledger.points);
@@ -72,8 +51,22 @@ export class Session {
 
   tick(seconds: number): void {
     this.ledger = advanceClock(this.ledger, seconds);
-    this.measure();
-    this.maybeRewrite();
+    this.measure(); this.maybeRewrite(); this.maybeCatchUp();
+  }
+
+  get catchUpCount(): number { return this.catchUps; }
+
+  cutTarget(seconds: number): void {
+    this.ledger = cutLedgerTarget(this.ledger, seconds);
+    this.maybeCatchUp();
+  }
+
+  catchUpDue(): boolean {
+    if (this.ledger.state !== 'ON_SCRIPT') return false;
+    const budget = wordBudget(this.ledger);
+    if (budget < CATCH_UP_MIN_BUDGET) return false;
+    if (this.afterFrozenWords() <= budget * (1 + CATCH_UP_OVER_BUDGET)) return false;
+    return this.nowMs() - this.lastCatchUpAt >= CATCH_UP_COOLDOWN_MS;
   }
 
   hear(words: string[]): void {
@@ -94,8 +87,7 @@ export class Session {
       }
     }
     this.markCompleted();
-    this.measure();
-    this.maybeRewrite();
+    this.measure(); this.maybeRewrite(); this.maybeCatchUp();
   }
 
   addFinalSentence(text: string): void {
@@ -124,6 +116,19 @@ export class Session {
       if (point?.must && point.status === 'pending' && !this.missedIds.includes(id)) this.missedIds = [...this.missedIds, id];
     }
   }
+  private afterFrozenWords(): number {
+    const pending = pendingPoints(this.ledger);
+    const order = this.order.length ? this.order : pending.map((point) => point.id);
+    const frozen = new Set(order.slice(0, FROZEN_COUNT));
+    return pending.filter((point) => !frozen.has(point.id)).reduce((total, point) => total + countWords(point.text), 0);
+  }
+
+  private maybeCatchUp(): void {
+    if (!this.catchUpDue()) return;
+    this.lastCatchUpAt = this.nowMs();
+    this.catchUps += 1;
+  }
+
   private measure(): void {
     if (this.spokenWords < MIN_WORDS_FOR_PACE || this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE) return;
     const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;
@@ -159,8 +164,7 @@ export class Session {
     const nextId = this.order[0];
     const next = this.ledger.points.find((point) => point.id === nextId);
     if (!next || next.text.trim().split(/\s+/).filter(Boolean).length < 5) return;
-    this.rewriting = true;
-    this.error = '';
+    this.rewriting = true; this.error = '';
     const started = this.nowMs();
     try {
       const outcome = await (this.deps.bridgeFn ?? requestBridge)({
@@ -168,8 +172,7 @@ export class Session {
         spoken: this.finalSpoken.length > 0 ? this.finalSpoken : this.ledger.spoken,
         nextText: next.text,
       });
-      this.rewriting = false;
-      this.model = outcome.model;
+      this.rewriting = false; this.model = outcome.model;
       this.rewriteMs = Math.round(this.nowMs() - started);
       const text = outcome.text.trim();
       if (outcome.ok && !repeatsPoint(text, next.text)) this.bridgeText = text;

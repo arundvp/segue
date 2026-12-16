@@ -171,6 +171,8 @@ export function startUi(): void {
     }, 1000);
   });
 
+  byId('cut').addEventListener('click', () => { if (!session || finished) return; session.cutTarget(60); render(); });
+
   byId('stop').addEventListener('click', () => {
     mic?.stop();
     mic = null;

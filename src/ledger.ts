@@ -40,6 +40,10 @@ export function advanceClock(ledger: Ledger, seconds: number): Ledger {
   return { ...ledger, elapsedSec: ledger.elapsedSec + seconds };
 }
 
+export function cutTarget(ledger: Ledger, seconds: number): Ledger {
+  return { ...ledger, targetSec: Math.max(0, ledger.targetSec - seconds) };
+}
+
 export function setState(ledger: Ledger, state: ScriptState): Ledger {
   return { ...ledger, state };
 }
