@@ -40,10 +40,17 @@ describe('Session', () => {
     expect(state.ledger.state).toBe('OFF_SCRIPT');
   });
 
-  it('drops optional points from the end when the budget is tight', () => {
-    const session = new Session(points, 2, quick);
+  it('drops optional points from the end when the budget is tight', async () => {
+    const session = new Session(points, 2, {
+      ...quick,
+      log: () => {},
+      catchUpFn: async () => ({
+        candidate: { lines: [], drops: [] },
+        model: 'stub', ttftMs: 0, totalMs: 0, outputTokens: 0,
+      }),
+    });
     session.hear(['alpha', 'beta']);
-    session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const state = session.state;
     expect(state.frozen).toEqual(['gamma delta', 'epsilon omega']);
     expect(state.planned).toEqual([]);

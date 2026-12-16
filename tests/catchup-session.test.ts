@@ -34,7 +34,7 @@ describe('catch-up applying', () => {
       reply('mB', [['p3', P3_SHORT], ['p4', 'The support team wrote down every step a customer take today.']], 20, 10),
       reply('mC', [['p3', P3_SHORT], ['p4', P4_SHORT]], 30, 15),
     ];
-    const session = new Session(points, 12, {
+    const session = new Session(points, 16, {
       now: () => t,
       log: (line) => logs.push(line),
       catchUpFn: async () => {
@@ -53,6 +53,7 @@ describe('catch-up applying', () => {
     expect(state.model).toBe('mC');
     expect(state.caughtUpMs).toBe(100);
     expect(state.keptReason).toBe('');
+    expect(state.events[0]).toContain('catch-up applied (normal, 2 lines shortened, 100 ms, mC)');
     expect(logs).toHaveLength(3);
     const parsed = logs.map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(parsed.find((entry) => entry.model === 'mC')).toMatchObject({
@@ -83,6 +84,7 @@ describe('catch-up applying', () => {
     expect(session.state.ledger.points.every((point) => point.status === 'pending')).toBe(true);
     const logged = logs.map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(logged.some((entry) => entry.check === 'numbers' && entry.pointId === 'p3' && entry.token === 'fourteen')).toBe(true);
+    expect(session.state.events[0]).toContain("catch-up kept original (numbers: p3 lost 'fourteen')");
   });
 
   it('logs the point id, check name and offending token when one candidate fails', async () => {
@@ -96,7 +98,7 @@ describe('catch-up applying', () => {
     let calls = 0;
     const bad = reply('bad', [['p3', 'We cut the steps.'], ['p4', P4_ORIGINAL]]);
     const good = reply('good', [['p3', P3_SHORT], ['p4', P4_SHORT]]);
-    const session = new Session(points, 12, {
+    const session = new Session(points, 16, {
       now: () => 0, log: (line) => logs.push(line),
       catchUpFn: async () => (calls++ === 0 ? bad : good),
     });
@@ -138,5 +140,33 @@ describe('catch-up applying', () => {
     await flush();
     expect(seen.length).toBeGreaterThan(0);
     expect(seen[seen.length - 1].find((point) => point.id === 'p3')?.text).toBe(original);
+  });
+});
+describe('catch-up minimum mode', () => {
+  it('drops optional points and shortens must-say lines to 12 words', async () => {
+    const points = [
+      { id: 'p1', text: 'Frozen opening line stays here.', must: false },
+      { id: 'p2', text: 'Frozen second line stays here.', must: false },
+      { id: 'p3', text: P3_ORIGINAL, must: true },
+      { id: 'p4', text: P4_ORIGINAL, must: false },
+    ];
+    const line = 'We cut steps from 14 to 5 and 9 days to 2.';
+    const seen: Array<{ points: CatchUpPoint[]; budget: number }> = [];
+    const session = new Session(points, 7.2, {
+      now: () => 0,
+      log: () => {},
+      catchUpFn: async (input) => {
+        seen.push(input);
+        return reply('m', [['p3', line]]);
+      },
+    });
+    session.tick(0);
+    await flush();
+    expect(seen[0].budget).toBe(8);
+    expect(seen[0].points.map((point) => point.id)).toEqual(['p3']);
+    expect(session.state.frozen).toEqual([points[0].text, points[1].text]);
+    expect(session.state.planned).toEqual([{ id: 'p3', text: line, shortened: true }]);
+    expect(session.state.ledger.points[3].status).toBe('dropped');
+    expect(session.state.events[0]).toContain('catch-up applied (minimum, 1 lines shortened');
   });
 });

@@ -5,9 +5,15 @@ import { canonicalizeWords, numberKey } from './numbers.ts';
 export interface CatchUpPoint { id: string; text: string; must: boolean; words: number; }
 export interface CatchUpLine { id: string; text: string; }
 export interface CatchUpCandidate { lines: CatchUpLine[]; drops: string[]; }
-export type CatchUpCheck = 'unknown' | 'already-said' | 'duplicate' | 'drop' | 'must-say' | 'budget' | 'line-length' | 'numbers' | 'names' | 'negation' | 'coverage';
+export type CatchUpCheck = 'unknown' | 'already-said' | 'duplicate' | 'drop' | 'must-say' | 'budget' | 'line-limit' | 'line-length' | 'numbers' | 'names' | 'negation' | 'coverage';
 export type CatchUpResult = 'pass' | CatchUpCheck;
 export interface CatchUpFailure { check: CatchUpCheck; pointId?: string; token?: string; message: string; }
+export const MINIMUM_BUDGET = 10;
+export const MINIMUM_LINE_WORDS = 12;
+export type CatchUpMode = 'normal' | 'minimum';
+export function catchUpMode(budget: number): CatchUpMode {
+  return budget < MINIMUM_BUDGET ? 'minimum' : 'normal';
+}
 
 export function catchUpWords(candidate: CatchUpCandidate): number {
   return candidate.lines.reduce((total, line) => total + countWords(line.text), 0);
@@ -112,9 +118,19 @@ export function inspectCatchUp(
 ): CatchUpFailure | null {
   const structure = structureFailure(candidate, ledger, points);
   if (structure) return structure;
-  const total = catchUpWords(candidate);
-  if (total > budget) return fail('budget', 'budget: ' + total + ' words over ' + budget, undefined, String(total));
-  if (total < budget * 0.6) return fail('budget', 'budget: ' + total + ' words under 60% of ' + budget, undefined, String(total));
+  if (catchUpMode(budget) === 'minimum') {
+    for (const line of candidate.lines) {
+      const lineWords = line.text.split(/\s+/).filter(Boolean);
+      if (lineWords.length > MINIMUM_LINE_WORDS) {
+        const token = lineWords[MINIMUM_LINE_WORDS] ?? String(lineWords.length);
+        return fail('line-limit', 'line-limit: ' + line.id + " '" + token + "' (" + lineWords.length + ' words, limit ' + MINIMUM_LINE_WORDS + ')', line.id, token);
+      }
+    }
+  } else {
+    const total = catchUpWords(candidate);
+    if (total > budget) return fail('budget', 'budget: ' + total + ' words over ' + budget, undefined, String(total));
+    if (total < budget * 0.6) return fail('budget', 'budget: ' + total + ' words under 60% of ' + budget, undefined, String(total));
+  }
   const byId = new Map(points.map((point) => [point.id, point]));
   const original = (id: string): string => byId.get(id)!.text;
   for (const line of candidate.lines) {

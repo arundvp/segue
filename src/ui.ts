@@ -47,6 +47,7 @@ export function startUi(): void {
   const spokenZone = byId('spoken'); const missedZone = byId('missed');
   const bridgeZone = byId('bridge'); const frozenZone = byId('frozen');
   const plannedZone = byId('planned');
+  const eventsZone = byId('events');
   const chipsZone = byId('chips');
 
   let session: Session | null = null;
@@ -94,6 +95,7 @@ export function startUi(): void {
     fill(bridgeZone, state.bridge ? [state.bridge] : []);
     fill(frozenZone, state.frozen);
     fill(plannedZone, done && state.planned.length === 0 ? ['All points covered.'] : state.planned.map((line) => line.id + ' · ' + line.text + (line.shortened ? ' · shortened' : '')));
+    fill(eventsZone, state.events);
     renderChips(state);
   };
 
@@ -190,7 +192,7 @@ export function startUi(): void {
     micStatusEl.textContent = '';
     error.textContent = '';
     finished = false;
-    [spokenZone, missedZone, bridgeZone, frozenZone, plannedZone].forEach((zone) => fill(zone, []));
+    [spokenZone, missedZone, bridgeZone, frozenZone, plannedZone, eventsZone].forEach((zone) => fill(zone, []));
     chipsZone.replaceChildren();
   });
 }

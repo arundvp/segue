@@ -1,5 +1,5 @@
 import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
-import { checkBridge, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
+import { checkBridge, MINIMUM_BUDGET, MINIMUM_LINE_WORDS, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
 
 export function schedule(ledger: Ledger): Schedule {
   const budget = wordBudget(ledger);
@@ -93,6 +93,23 @@ export interface CatchUpReply {
 }
 
 export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number): string {
+  if (budget < MINIMUM_BUDGET) {
+    return [
+      'Shorten each must-say teleprompter point so the speaker can catch up to the clock.',
+      'Minimum mode: optional points are dropped by plain code.',
+      'Points (id | must-say | words | text):',
+      ...points.map((point) => point.id + ' | ' + (point.must ? 'must-say' : 'optional') + ' | ' + point.words + ' | ' + point.text),
+      'Reply with one line per point in this form:',
+      'p3| shortened sentence',
+      'Rules:',
+      '- Keep the speaker\'s own words where possible.',
+      '- Keep every number and name from the original point.',
+      '- Never add facts, names or numbers.',
+      '- At most ' + MINIMUM_LINE_WORDS + ' words per shortened line.',
+      '- Never drop a must-say point.',
+      '- Reply with the lines only.',
+    ].join('\n');
+  }
   return [
     'Shorten the remaining teleprompter points so the speaker can catch up to the clock.',
     'Word budget: ' + budget + ' words total.',

@@ -74,3 +74,11 @@ describe('tokensPerSecond', () => {
     expect(tokensPerSecond(10, 0)).toBe(0);
   });
 });
+describe('buildCatchUpPrompt minimum mode', () => {
+  it('asks for at most 12 words per line and omits the total budget rule', () => {
+    const prompt = buildCatchUpPrompt(points, 5);
+    expect(prompt).toContain('Minimum mode');
+    expect(prompt).toContain('At most 12 words per shortened line.');
+    expect(prompt).not.toContain('Word budget:');
+  });
+});

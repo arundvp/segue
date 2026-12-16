@@ -23,6 +23,12 @@ export function afterFrozenPoints(ledger: Ledger, order: string[]): Point[] {
 }
 
 
+export function afterFrozenBudget(ledger: Ledger, frozenTexts: string[]): number {
+  const minutesLeft = Math.max(0, (ledger.targetSec - ledger.elapsedSec) / 60);
+  const frozenWords = frozenTexts.reduce((total, text) => total + countWords(text), 0);
+  return Math.max(0, Math.round(ledger.paceWpm * minutesLeft) - frozenWords);
+}
+
 export function afterFrozenWords(ledger: Ledger, order: string[]): number {
   return afterFrozenPoints(ledger, order).reduce((total, point) => total + countWords(point.text), 0);
 }
@@ -40,11 +46,13 @@ export function applyCatchUpToLedger(
   candidate: CatchUpCandidate,
   originals: Map<string, string>,
   frozenIds: string[],
+  dropIds: string[] = [],
 ): { ledger: Ledger; orderIds: string[]; frozen: string[]; shortened: string[] } {
   let next = ledger;
   const lineById = new Map(candidate.lines.map((line) => [line.id, line.text]));
   const kept = eligible.filter((point) => lineById.has(point.id));
   const keptIds = new Set(kept.map((point) => point.id));
+  for (const id of dropIds) next = markDropped(next, id);
   for (const point of eligible) {
     if (!keptIds.has(point.id)) next = markDropped(next, point.id);
   }

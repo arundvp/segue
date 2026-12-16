@@ -2,7 +2,7 @@ import { countWords, type Ledger, type PointInput } from '../src/ledger.ts';
 import { Session } from '../src/session.ts';
 import { tokensPerSecond, type BridgeOutcome, type CatchUpReply } from '../src/planner.ts';
 import {
-  catchUpWords, checkStructure, hasNegation, namesAllowed, numbersMatch, overlapEnough,
+  catchUpMode, catchUpWords, checkStructure, hasNegation, MINIMUM_LINE_WORDS, namesAllowed, numbersMatch, overlapEnough,
   type CatchUpPoint,
 } from '../src/verifier.ts';
 
@@ -74,9 +74,12 @@ export function checkCatchUpCandidate(
   const known = lines.length === candidate.lines.length;
   const total = catchUpWords(candidate);
   const original = (id: string): string => byId.get(id)!.text;
+  const minimum = catchUpMode(budget) === 'minimum';
   return {
     structure: checkStructure(candidate, ledger, points) === 'pass',
-    budget: total <= budget && total >= budget * 0.6,
+    budget: minimum
+      ? lines.every((line) => countWords(line.text) <= MINIMUM_LINE_WORDS)
+      : total <= budget && total >= budget * 0.6,
     'line-length': known && lines.every((line) => countWords(line.text) <= countWords(original(line.id)) && countWords(line.text) <= 22),
     numbers: known && lines.every((line) => numbersMatch(original(line.id), line.text)),
     names: known && lines.every((line) => namesAllowed(original(line.id), line.text)),

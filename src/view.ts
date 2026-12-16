@@ -29,6 +29,7 @@ export interface SessionState {
   partial: string;
   transcript: string[];
   missed: string[];
+  events: string[];
 }
 
 export const FROZEN_COUNT = 2;
