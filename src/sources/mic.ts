@@ -46,18 +46,43 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
     recognition.interimResults = true;
     recognition.lang = lang;
 
-    let emitted = 0;
+    interface ResultState {
+      emitted: string[];
+      prev: string[];
+      final: boolean;
+    }
+    const states = new Map<number, ResultState>();
+
     recognition.onresult = (event) => {
-      const all: string[] = [];
-      for (let i = 0; i < event.results.length; i += 1) {
-        all.push(...event.results[i][0].transcript.split(/\s+/).filter(Boolean));
+      const fresh: string[] = [];
+      const start = event.resultIndex ?? 0;
+      for (let i = start; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        const words = result[0].transcript.split(/\s+/).filter(Boolean);
+        const state = states.get(i) ?? { emitted: [], prev: [], final: false };
+        if (state.final) continue;
+        if (result.isFinal) {
+          const remaining = words.slice(state.emitted.length);
+          state.emitted = [...state.emitted, ...remaining];
+          state.final = true;
+          state.prev = [];
+          states.set(i, state);
+          fresh.push(...remaining);
+          continue;
+        }
+        const stable: string[] = [];
+        for (let p = state.emitted.length; p < words.length; p += 1) {
+          if (p < state.prev.length && words[p] === state.prev[p]) stable.push(words[p]);
+          else break;
+        }
+        if (stable.length > 0) {
+          state.emitted = [...state.emitted, ...stable];
+          fresh.push(...stable);
+        }
+        state.prev = words;
+        states.set(i, state);
       }
-      if (all.length <= emitted) {
-        return;
-      }
-      const fresh = all.slice(emitted);
-      emitted = all.length;
-      handlers.onWords(fresh);
+      if (fresh.length > 0) handlers.onWords(fresh);
     };
 
     recognition.onerror = (event) => handlers.onError?.(event.error);

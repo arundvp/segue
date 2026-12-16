@@ -155,7 +155,10 @@ export function startUi(): void {
     }
     if (session !== active) return;
     timer = window.setInterval(() => {
-      if (finished) return;
+      if (finished) {
+        render();
+        return;
+      }
       active.tick(1);
       const state = active.state;
       const remaining = state.ledger.targetSec - state.ledger.elapsedSec;
@@ -163,10 +166,6 @@ export function startUi(): void {
         finished = true;
         mic?.stop();
         mic = null;
-        if (timer !== null) {
-          window.clearInterval(timer);
-          timer = null;
-        }
         active.stop();
         render();
         return;

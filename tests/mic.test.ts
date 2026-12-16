@@ -11,28 +11,17 @@ class FakeRecognition implements RecognitionLike {
   onresult: RecognitionLike['onresult'] = null;
   onend: RecognitionLike['onend'] = null;
   onerror: RecognitionLike['onerror'] = null;
-
-  constructor() {
-    FakeRecognition.instances.push(this);
-  }
-
-  start(): void {
-    this.started += 1;
-  }
-
-  stop(): void {
-    this.stopped += 1;
-    this.onend?.();
-  }
+  constructor() { FakeRecognition.instances.push(this); }
+  start(): void { this.started += 1; }
+  stop(): void { this.stopped += 1; this.onend?.(); }
 }
 
 const finalResult = (text: string) => Object.assign([{ transcript: text }], { isFinal: true });
-const interimResult = (text: string) =>
-  Object.assign([{ transcript: text }], { isFinal: false });
+const interimResult = (text: string) => Object.assign([{ transcript: text }], { isFinal: false });
+const emittedWords = (onWords: ReturnType<typeof vi.fn>): string[] =>
+  onWords.mock.calls.flatMap((call) => call[0] as string[]);
 
-beforeEach(() => {
-  FakeRecognition.instances = [];
-});
+beforeEach(() => { FakeRecognition.instances = []; });
 
 describe('startMic', () => {
   it('configures continuous interim recognition and starts it', () => {
@@ -44,79 +33,85 @@ describe('startMic', () => {
     expect(r.started).toBe(1);
   });
 
-  it('emits interim words once and does not repeat them when finalized', () => {
+  it('emits interim words only after two identical updates', () => {
     const onWords = vi.fn();
     startMic({ onWords }, FakeRecognition as RecognitionCtor);
     const r = FakeRecognition.instances[0];
-    r.onresult?.({ results: [interimResult('hello')] });
-    r.onresult?.({ results: [finalResult('hello world')] });
+    r.onresult?.({ results: [interimResult('hello')], resultIndex: 0 });
+    expect(onWords).not.toHaveBeenCalled();
+    r.onresult?.({ results: [interimResult('hello')], resultIndex: 0 });
+    r.onresult?.({ results: [finalResult('hello world')], resultIndex: 0 });
     expect(onWords.mock.calls).toEqual([[['hello']], [['world']]]);
   });
 
-  it('emits only the results finalized since the last event', () => {
+  it('handles the exact Chrome revision sequence without emitting revised words', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    for (const text of [
+      'the tay',
+      'the table bit',
+      'the table between your',
+      'the table between Europe and',
+    ]) {
+      r.onresult?.({ results: [interimResult(text)], resultIndex: 0 });
+    }
+    r.onresult?.({ results: [finalResult('The table between Europe and the US')], resultIndex: 0 });
+    expect(emittedWords(onWords)).toEqual(['the', 'table', 'between', 'Europe', 'and', 'the', 'US']);
+  });
+
+  it('emits final results once and ignores later events for that result', () => {
     const onWords = vi.fn();
     startMic({ onWords }, FakeRecognition as RecognitionCtor);
     const r = FakeRecognition.instances[0];
     const first = finalResult('hello there');
     r.onresult?.({ results: [first], resultIndex: 0 });
+    r.onresult?.({ results: [first], resultIndex: 0 });
     r.onresult?.({ results: [first, finalResult('second part')], resultIndex: 1 });
-    expect(onWords).toHaveBeenCalledTimes(2);
-    expect(onWords.mock.calls[0][0]).toEqual(['hello', 'there']);
-    expect(onWords.mock.calls[1][0]).toEqual(['second', 'part']);
-  });
-
-  it('keeps emitting after Chrome capitalizes or punctuates a sent word', () => {
-    const onWords = vi.fn();
-    startMic({ onWords }, FakeRecognition as RecognitionCtor);
-    const r = FakeRecognition.instances[0];
-    r.onresult?.({ results: [interimResult('hi')] });
-    r.onresult?.({ results: [finalResult('Hi Arun!!')] });
-    r.onresult?.({ results: [finalResult('Hi Arun!!'), finalResult('Welcome.')] });
-    expect(onWords.mock.calls).toEqual([
-      [['hi']],
-      [['Arun!!']],
-      [['Welcome.']],
-    ]);
-  });
-
-  it('continues after a revised transcript instead of stalling', () => {
-    const onWords = vi.fn();
-    startMic({ onWords }, FakeRecognition as RecognitionCtor);
-    const r = FakeRecognition.instances[0];
-    r.onresult?.({ results: [interimResult('hello there')] });
-    r.onresult?.({ results: [finalResult('hello world again')] });
-    r.onresult?.({ results: [finalResult('hello world again'), interimResult('next')] });
     expect(onWords.mock.calls).toEqual([
       [['hello', 'there']],
-      [['again']],
-      [['next']],
+      [['second', 'part']],
     ]);
+  });
+
+  it('does not re-emit a final word that differs at an already emitted position', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
+    r.onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
+    r.onresult?.({ results: [finalResult('Hi Arun!!')], resultIndex: 0 });
+    r.onresult?.({ results: [finalResult('Hi Arun!!'), finalResult('Welcome.')], resultIndex: 1 });
+    expect(onWords.mock.calls).toEqual([[['hi']], [['Arun!!']], [['Welcome.']]]);
+  });
+
+  it('emits remaining final words even after a revised interim', () => {
+    const onWords = vi.fn();
+    startMic({ onWords }, FakeRecognition as RecognitionCtor);
+    const r = FakeRecognition.instances[0];
+    r.onresult?.({ results: [interimResult('hello there')], resultIndex: 0 });
+    r.onresult?.({ results: [finalResult('hello world again')], resultIndex: 0 });
+    expect(onWords.mock.calls).toEqual([[['hello', 'world', 'again']]]);
   });
 
   it('does not re-emit words when a transcript shrinks and grows back', () => {
     const onWords = vi.fn();
     startMic({ onWords }, FakeRecognition as RecognitionCtor);
     const r = FakeRecognition.instances[0];
-    r.onresult?.({ results: [interimResult('hello world')] });
-    r.onresult?.({ results: [interimResult('hello')] });
-    r.onresult?.({ results: [interimResult('hello world')] });
-    r.onresult?.({ results: [interimResult('hello world again')] });
-    expect(onWords.mock.calls).toEqual([
-      [['hello', 'world']],
-      [['again']],
-    ]);
+    const updates = ['hello world', 'hello world', 'hello', 'hello world', 'hello world again', 'hello world again'];
+    for (const text of updates) r.onresult?.({ results: [interimResult(text)], resultIndex: 0 });
+    expect(onWords.mock.calls).toEqual([[['hello', 'world']], [['again']]]);
   });
 
   it('starts fresh after recognition restarts', () => {
     const onWords = vi.fn();
     startMic({ onWords }, FakeRecognition as RecognitionCtor);
-    FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')] });
+    FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
+    FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi')], resultIndex: 0 });
     FakeRecognition.instances[0].onend?.();
-    FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')] });
-    expect(onWords.mock.calls).toEqual([
-      [['hi']],
-      [['next']],
-    ]);
+    FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')], resultIndex: 0 });
+    FakeRecognition.instances[1].onresult?.({ results: [interimResult('next')], resultIndex: 0 });
+    expect(onWords.mock.calls).toEqual([[['hi']], [['next']]]);
   });
 
   it('uses the configured recognition language', () => {
