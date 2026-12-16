@@ -79,6 +79,7 @@ describe('catch-up with no eligible points', () => {
     const logs: string[] = [];
     const session = new Session(points, 7.2, {
       now: () => 0,
+      paceMeasured: true,
       log: (line) => logs.push(line),
       catchUpFn: async (input) => {
         calls.push(input.points);

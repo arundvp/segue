@@ -21,10 +21,10 @@ const P4_SHORT = 'The support team wrote down every step a customer had to take 
 describe('catch-up applying', () => {
   it('selects the closest passing candidate, logs each call, applies it and tracks the new wording', async () => {
     const points = [
-      { id: 'p1', text: 'Frozen opening line stays here.', must: false },
-      { id: 'p2', text: 'Frozen second line stays here.', must: false },
+      { id: 'p1', text: 'Frozen opening line stays here.', must: true },
+      { id: 'p2', text: 'Frozen second line stays here.', must: true },
       { id: 'p3', text: P3_ORIGINAL, must: true },
-      { id: 'p4', text: P4_ORIGINAL, must: false },
+      { id: 'p4', text: P4_ORIGINAL, must: true },
     ];
     const logs: string[] = [];
     let t = 0;
@@ -36,6 +36,7 @@ describe('catch-up applying', () => {
     ];
     const session = new Session(points, 16, {
       now: () => t,
+      paceMeasured: true,
       log: (line) => logs.push(line),
       catchUpFn: async () => {
         if (calls === 0) t += 100;
@@ -74,7 +75,7 @@ describe('catch-up applying', () => {
     const bad = reply('m', [['p3', words('w', 20)]]);
     const logs: string[] = [];
     const session = new Session(points, 12.8, {
-      now: () => 0, log: (line) => logs.push(line),
+      now: () => 0, paceMeasured: true, log: (line) => logs.push(line),
       catchUpFn: async () => bad,
     });
     session.tick(0);
@@ -90,17 +91,17 @@ describe('catch-up applying', () => {
 
   it('logs the point id, check name and offending token when one candidate fails', async () => {
     const points = [
-      { id: 'p1', text: 'Frozen opening line stays here.', must: false },
-      { id: 'p2', text: 'Frozen second line stays here.', must: false },
+      { id: 'p1', text: 'Frozen opening line stays here.', must: true },
+      { id: 'p2', text: 'Frozen second line stays here.', must: true },
       { id: 'p3', text: P3_ORIGINAL, must: true },
-      { id: 'p4', text: P4_ORIGINAL, must: false },
+      { id: 'p4', text: P4_ORIGINAL, must: true },
     ];
     const logs: string[] = [];
     let calls = 0;
     const bad = reply('bad', [['p3', 'We cut the steps.'], ['p4', P4_ORIGINAL]]);
     const good = reply('good', [['p3', P3_SHORT], ['p4', P4_SHORT]]);
     const session = new Session(points, 16, {
-      now: () => 0, log: (line) => logs.push(line),
+      now: () => 0, paceMeasured: true, log: (line) => logs.push(line),
       catchUpFn: async () => (calls++ === 0 ? bad : good),
     });
     session.tick(0);
@@ -115,16 +116,16 @@ describe('catch-up applying', () => {
     const original = Array(30).fill('alpha').join(' ');
     const shortened = Array(20).fill('alpha').join(' ');
     const points = [
-      { id: 'p1', text: 'frozen one line here now.', must: false },
-      { id: 'p2', text: 'frozen two line here now.', must: false },
+      { id: 'p1', text: 'frozen one line here now.', must: true },
+      { id: 'p2', text: 'frozen two line here now.', must: true },
       { id: 'p3', text: original, must: true },
-      { id: 'p4', text: original, must: false },
+      { id: 'p4', text: original, must: true },
     ];
     const seen: CatchUpPoint[][] = [];
     let calls = 0;
     let t = 0;
     const session = new Session(points, 21.6, {
-      now: () => t, log: () => {},
+      now: () => t, paceMeasured: true, log: () => {},
       catchUpFn: async (input) => {
         if (calls === 0) seen.push(input.points);
         calls += 1;
@@ -146,8 +147,8 @@ describe('catch-up applying', () => {
 describe('catch-up minimum mode', () => {
   it('drops optional points and shortens must-say lines to 12 words', async () => {
     const points = [
-      { id: 'p1', text: 'Frozen opening line stays here.', must: false },
-      { id: 'p2', text: 'Frozen second line stays here.', must: false },
+      { id: 'p1', text: 'Frozen opening line stays here.', must: true },
+      { id: 'p2', text: 'Frozen second line stays here.', must: true },
       { id: 'p3', text: P3_ORIGINAL, must: true },
       { id: 'p4', text: P4_ORIGINAL, must: false },
     ];
@@ -155,6 +156,7 @@ describe('catch-up minimum mode', () => {
     const seen: Array<{ points: CatchUpPoint[]; budget: number }> = [];
     const session = new Session(points, 7.2, {
       now: () => 0,
+      paceMeasured: true,
       log: () => {},
       catchUpFn: async (input) => {
         seen.push(input);

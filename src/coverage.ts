@@ -21,6 +21,26 @@ export class Coverage {
     });
   }
 
+  snapshot(): Map<string, string[]> {
+    const result = new Map<string, string[]>();
+    for (const [pointId, indices] of this.byPoint) {
+      const words = indices.filter((index) => this.covered.has(index)).map((index) => this.script[index].word);
+      if (words.length > 0) result.set(pointId, words);
+    }
+    return result;
+  }
+
+  restore(snapshot: Map<string, string[]>): void {
+    for (const words of snapshot.values()) {
+      for (const word of words) this.observe(word);
+    }
+  }
+
+  started(pointId: string): boolean {
+    const indices = this.byPoint.get(pointId) ?? [];
+    return indices.some((index) => this.covered.has(index));
+  }
+
   observe(word: string): void {
     const heard = normalize(word);
     if (!heard) return;
@@ -39,10 +59,10 @@ export class Coverage {
     }
   }
 
-  completion(ledger: Ledger, alignMatched: number[]): Completion {
+  completion(ledger: Ledger, _alignMatched: number[] = []): Completion {
     const said: string[] = [];
     const missing: string[] = [];
-    const matched = (index: number): boolean => this.covered.has(index) || alignMatched.includes(index);
+    const matched = (index: number): boolean => this.covered.has(index);
     const active = ledger.points.filter((point) => point.status === 'pending' || point.status === 'dropped');
     for (const point of active) {
       const indices = this.byPoint.get(point.id) ?? [];

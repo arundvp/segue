@@ -6,8 +6,8 @@ const words = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, index) => prefix + index).join(' ');
 
 const talk = (afterFrozenWords: number) => [
-  { id: 'p1', text: 'f0', must: false },
-  { id: 'p2', text: 'g0', must: false },
+  { id: 'p1', text: 'frozenword', must: true },
+  { id: 'p2', text: 'secondword', must: true },
   { id: 'p3', text: words('w', afterFrozenWords), must: true },
 ];
 
@@ -18,7 +18,7 @@ const fail = async (): Promise<CatchUpReply> => ({
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const deps = (now: () => number) => ({ now, catchUpFn: fail, log: () => {} });
+const deps = (now: () => number) => ({ now, catchUpFn: fail, log: () => {}, paceMeasured: true });
 
 describe('catch-up trigger', () => {
   it('fires when on script and after-frozen words exceed the budget by more than 10%', async () => {
@@ -91,5 +91,36 @@ describe('catch-up trigger', () => {
     await flush();
     session.cutTarget(60);
     expect(session.state.ledger.targetSec).toBe(0);
+  });
+  it('does not run catch-up until pace is measured (10 words and 5 seconds)', async () => {
+    const session = new Session(talk(100), 30, { now: () => 0, catchUpFn: fail, log: () => {} });
+    for (let index = 0; index < 9; index += 1) session.hear(['w0']);
+    session.tick(5);
+    expect(session.catchUpCount).toBe(0);
+    session.hear(['w0']);
+    expect(session.catchUpCount).toBe(1);
+    await flush();
+  });
+
+  it('re-plans inside the cooldown when measured pace shrinks the budget by more than 15%', async () => {
+    let t = 0;
+    const points = [
+      { id: 'p1', text: words('a', 40), must: true },
+      { id: 'p2', text: words('b', 40), must: true },
+      { id: 'p3', text: words('c', 400), must: true },
+    ];
+    const session = new Session(points, 160, {
+      now: () => t, paceMeasured: true, catchUpFn: fail, log: () => {},
+    });
+    session.tick(0);
+    expect(session.catchUpCount).toBe(1);
+    await flush();
+    t = 6000;
+    session.tick(6);
+    expect(session.catchUpCount).toBe(1);
+    const firstLine = points[0].text.split(' ');
+    for (let index = 0; index < 10; index += 1) session.hear([firstLine[index]]);
+    expect(session.catchUpCount).toBe(2);
+    await flush();
   });
 });

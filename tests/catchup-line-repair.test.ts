@@ -37,12 +37,12 @@ describe('catch-up line length and negation', () => {
 });
 
 describe('catch-up repair call', () => {
-  const original = 'We do not remove the security check from the flow.';
+  const original = 'We do not remove the security check from the flow today at all ever.';
   const badLine = 'We cut the flow and remove the security check today.';
   const goodLine = 'We cut the flow without removing a security check.';
   const points = [
-    { id: 'p1', text: 'frozen one line here now.', must: false },
-    { id: 'p2', text: 'frozen two line here now.', must: false },
+    { id: 'p1', text: 'frozen one line here now.', must: true },
+    { id: 'p2', text: 'frozen two line here now.', must: true },
     { id: 'p3', text: original, must: true },
     { id: 'p4', text: 'The support team wrote down every single step today.', must: false },
   ];
@@ -53,8 +53,9 @@ describe('catch-up repair call', () => {
 
   it('makes one repair call after three failures and logs catch-up repaired', async () => {
     const calls: Array<{ failures?: string[] }> = [];
-    const session = new Session(points, 10, {
+    const session = new Session(points, 8.8, {
       now: () => 0,
+      paceMeasured: true,
       log: () => {},
       catchUpFn: async (input) => {
         calls.push({ failures: input.failures });
@@ -74,8 +75,9 @@ describe('catch-up repair call', () => {
 
   it('does not repair when one of the first three candidates passes', async () => {
     const calls: Array<{ failures?: string[] }> = [];
-    const session = new Session(points, 10, {
+    const session = new Session(points, 8.8, {
       now: () => 0,
+      paceMeasured: true,
       log: () => {},
       catchUpFn: async (input) => {
         calls.push({ failures: input.failures });
@@ -92,8 +94,9 @@ describe('catch-up repair call', () => {
 
   it('tries the repair once and falls back when it also fails', async () => {
     const calls: Array<{ failures?: string[] }> = [];
-    const session = new Session(points, 10, {
+    const session = new Session(points, 8.8, {
       now: () => 0,
+      paceMeasured: true,
       log: () => {},
       catchUpFn: async (input) => {
         calls.push({ failures: input.failures });

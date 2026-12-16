@@ -1,0 +1,65 @@
+import { countWords, markDropped, pendingPoints, type Ledger } from './ledger.ts';
+import { currentFrozenIds } from './catchup.ts';
+import { frozenTexts } from './view.ts';
+
+export interface MustSayDrop {
+  id: string;
+  protect: string;
+}
+
+export interface MustSayGuardResult {
+  ledger: Ledger;
+  order: string[];
+  frozen: string[];
+  drops: MustSayDrop[];
+}
+
+export function runMustSayGuard(input: {
+  ledger: Ledger;
+  order: string[];
+  frozen: string[];
+  started: (id: string) => boolean;
+}): MustSayGuardResult {
+  const { ledger } = input;
+  const pending = pendingPoints(ledger);
+  const must = pending.filter((point) => point.must);
+  if (must.length === 0) return { ledger, order: input.order, frozen: input.frozen, drops: [] };
+  const timeLeft = Math.max(0, ledger.targetSec - ledger.elapsedSec);
+  const capacity = (ledger.paceWpm * timeLeft) / 60;
+  const reserved = must.reduce((total, point) => total + countWords(point.text), 0) * 1.1;
+  let leftover = capacity - reserved;
+  const frozenIds = currentFrozenIds(ledger, input.order);
+  const firstFrozen = frozenIds[0];
+  const indexById = new Map(ledger.points.map((point, index) => [point.id, index]));
+  const dropIds = new Set<string>();
+  const drops: MustSayDrop[] = [];
+  for (const point of pending) {
+    if (point.must) continue;
+    const words = countWords(point.text);
+    if (point.id === firstFrozen || input.started(point.id)) {
+      leftover -= words;
+      continue;
+    }
+    if (words <= leftover + 1e-9) {
+      leftover -= words;
+      continue;
+    }
+    dropIds.add(point.id);
+    const pointIndex = indexById.get(point.id) ?? -1;
+    const after = must.find((candidate) => (indexById.get(candidate.id) ?? -1) > pointIndex);
+    const before = [...must].reverse().find((candidate) => (indexById.get(candidate.id) ?? -1) < pointIndex);
+    const protect = after ?? before ?? must[0];
+    drops.push({ id: point.id, protect: protect ? protect.id : 'the clock' });
+  }
+  if (dropIds.size === 0) {
+    return { ledger, order: input.order, frozen: input.frozen, drops: [] };
+  }
+  let next = ledger;
+  for (const id of dropIds) {
+    next = markDropped(next, id);
+  }
+  const baseOrder = input.order.length ? input.order : pending.map((point) => point.id);
+  const order = baseOrder.filter((id) => !dropIds.has(id));
+  const frozen = order.length ? frozenTexts(order, next) : [];
+  return { ledger: next, order, frozen, drops };
+}

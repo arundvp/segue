@@ -1,4 +1,4 @@
-import type { Ledger } from './ledger.ts';
+import { pendingPoints, type Ledger } from './ledger.ts';
 
 export type ChipState = 'said' | 'scheduled' | 'at risk';
 
@@ -76,4 +76,44 @@ export function nextOrder(order: string[], ledger: Ledger): string[] {
 
 export function frozenTexts(order: string[], ledger: Ledger): string[] {
   return order.slice(0, FROZEN_COUNT).map((id) => ledger.points.find((point) => point.id === id)?.text ?? '');
+}
+export interface SessionStateParts {
+  ledger: Ledger;
+  order: string[];
+  frozen: string[];
+  missedIds: string[];
+  shortened: Set<string>;
+  bridge: string;
+  buffer: string[];
+  transcript: string[];
+  events: string[];
+  model: string;
+  rewriteMs: number;
+  rewriting: boolean;
+  error: string;
+  keptReason: string;
+  caughtUpMs: number | null;
+}
+
+export function sessionStateFor(parts: SessionStateParts): SessionState {
+  const pending = pendingPoints(parts.ledger);
+  const order = parts.order.length ? parts.order : pending.map((point) => point.id);
+  const missed = parts.missedIds.map((id) => parts.ledger.points.find((point) => point.id === id)?.text ?? '').filter(Boolean);
+  return {
+    ledger: parts.ledger,
+    frozen: parts.order.length ? parts.frozen : pending.slice(0, FROZEN_COUNT).map((point) => point.text),
+    missed,
+    planned: plannedForDisplay(order, parts.ledger, parts.shortened),
+    chips: chipsFor(parts.ledger, order),
+    bridge: parts.bridge,
+    partial: parts.buffer.join(' '),
+    transcript: parts.transcript,
+    events: parts.events,
+    model: parts.model,
+    rewriteMs: parts.rewriteMs,
+    rewriting: parts.rewriting,
+    error: parts.error,
+    keptReason: parts.keptReason,
+    caughtUpMs: parts.caughtUpMs,
+  };
 }

@@ -7,13 +7,10 @@ import { canonicalizeWords } from './numbers.ts';
 import { applyCatchUpToLedger, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, rewindAlign, runCatchUpWithRepair, type CatchUpRequestInput } from './catchup.ts';
 import { repeatsPoint } from './view.ts';
 import { SessionBase } from './session-base.ts';
-
 export type { SessionDeps } from './session-base.ts';
-
 const MIN_WORDS_FOR_DRIFT = 20;
 const OFF_SCRIPT_DELAY_MS = 3000;
 const COOLDOWN_MS = 10000;
-
 export class Session extends SessionBase {
   tick(seconds: number): void {
     this.ledger = advanceClock(this.ledger, seconds);
@@ -69,7 +66,6 @@ export class Session extends SessionBase {
     }
     this.markCompleted();
   }
-
   private maybeCatchUp(): void {
     if (this.catchUpBusy || !this.catchUpDue()) {
       return;
@@ -80,6 +76,7 @@ export class Session extends SessionBase {
       return;
     }
     this.lastCatchUpAt = this.nowMs();
+    this.lastCatchUpBudget = request.budget;
     this.catchUps += 1;
     void this.runCatchUp(request);
   }
@@ -135,14 +132,17 @@ export class Session extends SessionBase {
     for (const id of result.shortened) {
       this.shortened.add(id);
     }
+    const snapshot = this.coverage.snapshot();
     this.script = buildScript(this.ledger.points);
     this.coverage = new Coverage(buildScript(this.ledger.points, true));
+    this.coverage.restore(snapshot);
     this.align = rewindAlign(this.script, oldScript, oldPosition);
     this.baseline = this.ledger;
     return { shortened: result.shortened.length, lines: result.lines, dropped: result.dropped };
   }
 
   private maybeRewrite(): void {
+    this.protectMustSay();
     if (this.catchUpBusy || pendingPoints(this.ledger).length === 0 || wordBudget(this.ledger) <= 0) {
       return;
     }

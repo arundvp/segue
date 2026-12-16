@@ -1,19 +1,22 @@
 import {
-  createLedger, markDropped, markSaid, markSpoken, pendingPoints, setFrozenLines, setPace,
+  createLedger, markDropped, markSpoken, pendingPoints, setFrozenLines, setPace,
   type Ledger, type PointInput,
 } from './ledger.ts';
 import { buildScript, initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
 import type { BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
-import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts, type CatchUpFn } from './catchup.ts';
-import { chipsFor, frozenTexts, nextOrder, plannedForDisplay, type SessionState } from './view.ts';
+import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts, rewindAlign, type CatchUpFn } from './catchup.ts';
+import { runMustSayGuard } from './must-say-guard.ts';
+import { frozenTexts, sessionStateFor, type SessionState } from './view.ts';
+import { completeSession } from './session-completion.ts';
 
 export interface SessionDeps {
   now?: () => number;
   offScriptDelayMs?: number;
   cooldownMs?: number;
   log?: (line: string) => void;
+  paceMeasured?: boolean;
   bridgeFn?: (input: { ledger: Ledger; spoken: string[]; nextText: string }) => Promise<BridgeOutcome>;
   catchUpFn?: CatchUpFn;
 }
@@ -24,7 +27,9 @@ const MIN_SECONDS_FOR_PACE = 5;
 const MIN_PACE = 60;
 const MAX_PACE = 300;
 const CATCH_UP_COOLDOWN_MS = 15000;
+const CATCH_UP_MIN_GAP_MS = 5000;
 const CATCH_UP_OVER_BUDGET = 0.1;
+const PACE_BUDGET_DROP = 0.15;
 
 export class SessionBase {
   protected ledger: Ledger;
@@ -51,6 +56,8 @@ export class SessionBase {
   protected offSince: number | null = null;
   protected lastRewriteAt = Number.NEGATIVE_INFINITY;
   protected lastCatchUpAt = Number.NEGATIVE_INFINITY;
+  protected lastCatchUpBudget: number | null = null;
+  protected paceMeasured = false;
   protected catchUps = 0;
   protected catchUpBusy = false;
   protected events: string[] = [];
@@ -58,6 +65,7 @@ export class SessionBase {
 
   constructor(points: PointInput[], targetSec: number, deps: SessionDeps = {}) {
     this.deps = deps;
+    this.paceMeasured = deps.paceMeasured ?? false;
     this.ledger = createLedger(points, targetSec);
     this.baseline = this.ledger;
     this.script = buildScript(this.ledger.points);
@@ -65,28 +73,12 @@ export class SessionBase {
   }
 
   get state(): SessionState {
-    const { ledger } = this;
-    const pending = pendingPoints(ledger);
-    const order = this.order.length ? this.order : pending.map((point) => point.id);
-    return {
-      ledger,
-      frozen: displayedFrozenTexts(ledger, this.order, this.frozen),
-      missed: this.missedIds
-        .map((id) => ledger.points.find((point) => point.id === id)?.text ?? '')
-        .filter(Boolean),
-      planned: plannedForDisplay(order, ledger, this.shortened),
-      chips: chipsFor(ledger, order),
-      bridge: this.bridgeText,
-      partial: this.buffer.join(' '),
-      transcript: this.transcript,
-      events: this.events,
-      model: this.model,
-      rewriteMs: this.rewriteMs,
-      rewriting: this.rewriting,
-      error: this.error,
-      keptReason: this.keptReason,
-      caughtUpMs: this.caughtUpMs,
-    };
+    return sessionStateFor({
+      ledger: this.ledger, order: this.order, frozen: this.frozen, missedIds: this.missedIds,
+      shortened: this.shortened, bridge: this.bridgeText, buffer: this.buffer,
+      transcript: this.transcript, events: this.events, model: this.model, rewriteMs: this.rewriteMs,
+      rewriting: this.rewriting, error: this.error, keptReason: this.keptReason, caughtUpMs: this.caughtUpMs,
+    });
   }
 
   get catchUpCount(): number {
@@ -94,41 +86,31 @@ export class SessionBase {
   }
 
   catchUpDue(): boolean {
-    if (this.ledger.state !== 'ON_SCRIPT') {
-      return false;
-    }
+    if (this.ledger.state !== 'ON_SCRIPT' || !this.paceMeasured) return false;
     const budget = afterFrozenBudget(this.ledger, displayedFrozenTexts(this.ledger, this.order, this.frozen));
-    if (afterFrozenWords(this.ledger, this.order) <= budget * (1 + CATCH_UP_OVER_BUDGET)) {
-      return false;
-    }
-    return this.nowMs() - this.lastCatchUpAt >= CATCH_UP_COOLDOWN_MS;
+    if (afterFrozenWords(this.ledger, this.order) <= budget * (1 + CATCH_UP_OVER_BUDGET)) return false;
+    const since = this.nowMs() - this.lastCatchUpAt;
+    if (since < CATCH_UP_MIN_GAP_MS) return false;
+    const paceShrank = this.lastCatchUpBudget !== null && this.lastCatchUpBudget > 0 &&
+      budget < this.lastCatchUpBudget * (1 - PACE_BUDGET_DROP);
+    return paceShrank || since >= CATCH_UP_COOLDOWN_MS;
   }
 
   stop(): void {}
 
   protected markCompleted(): void {
-    const { said } = this.coverage.completion(this.ledger, this.align.matched);
-    for (const id of said) {
-      this.ledger = markSaid(this.ledger, id);
-      const point = this.ledger.points.find((candidate) => candidate.id === id);
-      this.addEvent('point said ' + id + (point ? ': ' + point.text : ''));
-    }
-    if (said.length > 0) {
-      const indices = said
-        .map((id) => this.ledger.points.findIndex((point) => point.id === id))
-        .filter((index) => index >= 0);
-      const furthest = Math.max(...indices, -1);
-      for (let index = 0; index < furthest; index += 1) {
-        const point = this.ledger.points[index];
-        if (point.status === 'pending' && !point.must) {
-          this.ledger = markDropped(this.ledger, point.id);
-        }
-      }
-    }
-    if (said.length > 0 && this.order.length > 0) {
-      this.order = nextOrder(this.order, this.ledger);
-      this.frozen = frozenTexts(this.order, this.ledger);
-      this.ledger = setFrozenLines(this.ledger, this.frozen);
+    const result = completeSession({
+      ledger: this.ledger,
+      coverage: this.coverage,
+      alignMatched: this.align.matched,
+      order: this.order,
+      frozen: this.frozen,
+    });
+    this.ledger = result.ledger;
+    this.order = result.order;
+    this.frozen = result.frozen;
+    for (const event of result.events) {
+      this.addEvent(event);
     }
     if (pendingPoints(this.ledger).length === 0) {
       this.bridgeText = '';
@@ -148,11 +130,32 @@ export class SessionBase {
   }
 
   protected measure(): void {
-    if (this.spokenWords < MIN_WORDS_FOR_PACE || this.ledger.elapsedSec < MIN_SECONDS_FOR_PACE) {
-      return;
+    if (this.spokenWords >= MIN_WORDS_FOR_PACE && this.ledger.elapsedSec >= MIN_SECONDS_FOR_PACE) {
+      const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;
+      this.ledger = setPace(this.ledger, Math.min(MAX_PACE, Math.max(MIN_PACE, pace)));
+      this.paceMeasured = true;
     }
-    const pace = (this.spokenWords / this.ledger.elapsedSec) * 60;
-    this.ledger = setPace(this.ledger, Math.min(MAX_PACE, Math.max(MIN_PACE, pace)));
+  }
+
+  protected pointStarted(id: string): boolean {
+    if (this.coverage.started(id)) return true;
+    const first = this.script.findIndex((word) => word.pointId === id);
+    return first >= 0 && this.align.position > first;
+  }
+
+  protected protectMustSay(): void {
+    if (!this.paceMeasured || this.catchUpBusy) return;
+    const result = runMustSayGuard({ ledger: this.ledger, order: this.order, frozen: this.frozen, started: (id) => this.pointStarted(id) });
+    if (result.drops.length === 0) return;
+    const oldScript = this.script;
+    const oldPosition = this.align.position;
+    this.ledger = setFrozenLines(result.ledger, result.frozen);
+    this.order = result.order;
+    this.frozen = result.frozen;
+    for (const drop of result.drops) this.addEvent('dropped ' + drop.id + ' to protect ' + drop.protect);
+    this.script = buildScript(this.ledger.points);
+    this.align = rewindAlign(this.script, oldScript, oldPosition);
+    this.baseline = this.ledger;
   }
 
   protected pushSentenceWord(word: string): void {
