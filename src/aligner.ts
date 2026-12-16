@@ -1,4 +1,5 @@
 import type { Point } from './ledger.ts';
+import { numberValue } from './numbers.ts';
 
 export const WINDOW = 40;
 export const UNMATCHED_LIMIT = 6;
@@ -86,6 +87,11 @@ export function fuzzyMatch(heard: string, scriptWord: string): boolean {
     return false;
   }
   if (a === b) {
+    return true;
+  }
+  const numberA = numberValue(a);
+  const numberB = numberValue(b);
+  if (numberA !== null && numberB !== null && numberA === numberB) {
     return true;
   }
   const limit = Math.max(a.length, b.length) <= 5 ? 1 : 2;

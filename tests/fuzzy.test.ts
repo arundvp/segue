@@ -46,6 +46,14 @@ describe('fuzzyMatch', () => {
     expect(fuzzyMatch('understandable', 'understanding')).toBe(false);
   });
 
+  it('treats number words and digits as equivalent', () => {
+    expect(fuzzyMatch('14', 'fourteen')).toBe(true);
+    expect(fuzzyMatch('5', 'five')).toBe(true);
+    expect(fuzzyMatch('9', 'nine')).toBe(true);
+    expect(fuzzyMatch('2', 'two')).toBe(true);
+    expect(fuzzyMatch('14', 'fifteen')).toBe(false);
+  });
+
   it('ignores case and punctuation', () => {
     expect(fuzzyMatch('LLMs,', 'llms')).toBe(true);
   });

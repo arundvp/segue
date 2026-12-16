@@ -117,6 +117,17 @@ describe('Session', () => {
     expect(session.state.missed).toContain('bravo');
   });
 
+  it('credits a point when Chrome writes number words as digits', () => {
+    const session = new Session([
+      { id: 'p1', text: 'We cut the steps from fourteen to five and the time from nine days to two.', must: true },
+    ], 600);
+    session.hear(['we', 'cut', 'the', 'steps', '14', '5', 'from', '9', 'days']);
+    expect(session.state.ledger.points[0].status).toBe('said');
+    const missed = session.state.missed.join(' ');
+    expect(missed).toContain('time');
+    expect(missed).toContain('two');
+  });
+
   it('collects missed script words', () => {
     const session = new Session(points, 60, quick);
     session.hear(['alpha', 'epsilon', 'omega']);
