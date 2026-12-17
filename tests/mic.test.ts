@@ -8,6 +8,7 @@ class FakeRecognition implements RecognitionLike {
   lang = '';
   started = 0;
   stopped = 0;
+  onstart: RecognitionLike['onstart'] = null;
   onresult: RecognitionLike['onresult'] = null;
   onend: RecognitionLike['onend'] = null;
   onerror: RecognitionLike['onerror'] = null;
@@ -185,10 +186,38 @@ describe('startMic', () => {
     expect(FakeRecognition.instances[0].stopped).toBe(1);
   });
 
-  it('passes recognition errors through', () => {
+  it('treats no-speech as normal silence, waits quietly and restarts', () => {
+    vi.useFakeTimers();
+    try {
+      const onWords = vi.fn();
+      const onError = vi.fn();
+      const onStatus = vi.fn();
+      const mic = startMic({ onWords, onError, onStatus }, FakeRecognition as RecognitionCtor);
+      const first = FakeRecognition.instances[0];
+      first.onstart?.();
+      first.onerror?.({ error: 'no-speech' });
+      expect(onError).not.toHaveBeenCalled();
+      expect(onStatus).toHaveBeenLastCalledWith('waiting');
+      first.onend?.();
+      expect(onStatus.mock.calls.some(([status]) => String(status).startsWith('restarting'))).toBe(false);
+      vi.advanceTimersByTime(250);
+      const second = FakeRecognition.instances[1];
+      second.onstart?.();
+      expect(onStatus).toHaveBeenLastCalledWith('waiting');
+      second.onresult?.({ results: [interimResult('hello there')], resultIndex: 0 });
+      second.onresult?.({ results: [interimResult('hello there')], resultIndex: 0 });
+      expect(onStatus).toHaveBeenLastCalledWith('listening');
+      expect(emittedWords(onWords)).toEqual(['hello']);
+      mic.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('passes other recognition errors through', () => {
     const onError = vi.fn();
     startMic({ onWords: () => {}, onError }, FakeRecognition as RecognitionCtor);
-    FakeRecognition.instances[0].onerror?.({ error: 'no-speech' });
-    expect(onError).toHaveBeenCalledWith('no-speech');
+    FakeRecognition.instances[0].onerror?.({ error: 'network' });
+    expect(onError).toHaveBeenCalledWith('network');
   });
 });

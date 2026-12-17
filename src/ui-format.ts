@@ -129,10 +129,25 @@ export function clockSummary(state: SessionState, previousTargetSec?: number | n
 
 export function listeningPill(state: SessionState, micStatus: string, finished: boolean): string {
   if (finished) return 'Finished';
+  if (micStatus === 'waiting') return 'Listening · waiting for you';
   let label = 'Listening';
   if (micStatus.includes('error')) label = 'Microphone error';
   else if (micStatus.startsWith('restarting')) label = 'Reconnecting microphone';
   return label + ' · ' + Math.round(state.ledger.paceWpm) + ' words a minute';
+}
+
+export function liveBanner(input: {
+  apiNotice: string;
+  speechError: string;
+  heardAudio: boolean;
+  quietSec: number;
+}): string {
+  if (input.apiNotice) return input.apiNotice;
+  if (input.speechError) return input.speechError;
+  if (!input.heardAudio && input.quietSec >= 30) {
+    return 'No audio detected yet. Check Chrome’s microphone permission and selected input.';
+  }
+  return '';
 }
 
 export function allPointsCovered(state: SessionState): boolean {

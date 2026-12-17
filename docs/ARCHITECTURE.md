@@ -130,7 +130,7 @@ sequenceDiagram
   alt passes
     alt speaker still off script
       Bridge-->>Session: show bridge text
-      Session-->>UI: Bridge back card until 3 words of next line or 12 s
+      Session-->>UI: Bridge back card until 3 words of next line
     else speaker came back before reply
       Bridge-->>Session: discard late reply
       Session-->>UI: Activity "Bridge not needed: you came back"
@@ -156,7 +156,8 @@ timings. `checkBridge` runs in code and returns `pass` or a specific reason:
 empty, too long, ends with a dash, new number, new name or repeats the next
 point. Only a passing sentence appears in the Bridge back card, shown in its
 own amber zone above the Frozen lines, until the speaker says three words of
-the next line or 12 seconds pass. A shown bridge Activity entry includes its
+the next line; it does not expire. A replacement is requested only after 12
+new off-script words and at most twice per drift. A shown bridge Activity entry includes its
 model time and how long after drift it appeared. If the speaker returns before the reply
 arrives, the reply is discarded and Activity logs `Bridge not needed: you came
 back`. A rejected sentence never becomes a red banner; it is logged in

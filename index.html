@@ -77,9 +77,9 @@
       .access-card .help { margin-bottom: 18px; }
       .access-input { width: 100%; min-height: 44px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); padding: 0 18px; font-size: 16px; margin-bottom: 12px; }
       .access-error { margin: 0 0 12px; }
-      body.live-active { overflow: hidden; }
-      body.live-active #error { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 20; margin: 0; max-width: min(760px, calc(100vw - 32px)); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
-      #live-screen:not([hidden]) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+      body.live-active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+      body.live-active #error { position: static; flex: 0 0 auto; width: min(760px, calc(100vw - 32px)); max-width: none; margin: 12px auto 0; z-index: 20; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+      #live-screen:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
       .live-top { position: sticky; top: 0; z-index: 10; flex: 0 0 auto; display: flex; align-items: center; gap: 24px; padding: 14px 28px; background: var(--rail); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
       .clock-block { display: flex; flex-direction: column; gap: 6px; min-width: 240px; }
       .clock-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }

@@ -95,11 +95,15 @@ is requested once **1.5 seconds** have passed since the session entered
 `OFF_SCRIPT` and at least **6 tangent words** are available, whichever is
 later. It never waits for a final result: the prompt uses finalized tangent
 sentences when any exist, otherwise the stable interim words already passed
-to the tracker. Bridge requests have their own **10-second** cooldown and are
-not blocked by a re-plan or an in-flight catch-up. The bridge card stays
-visible until the speaker has matched **3 words** of the next line or for
-**12 seconds**, whichever comes first. If the speaker comes back before the
-bridge response arrives, the late response is discarded and Activity logs
+to the tracker. New and retry bridge requests have their own **10-second**
+cooldown and are not blocked by a re-plan or an in-flight catch-up. The bridge card stays
+visible until the speaker has matched **3 words** of the next line; it does
+not expire. One bridge is requested per drift. While the bridge is shown, a
+replacement is requested only after at least **12 new off-script words** have
+been heard since the bridge was written, and at most **twice per drift**; 40
+seconds of silence therefore makes no additional call and leaves the text
+unchanged. If the speaker comes back before the bridge response arrives, the
+late response is discarded and Activity logs
 `Bridge not needed: you came back`. A shown bridge logs its model time and the
 time since drift, for example `Bridge written · 0.9 s · shown 3.1 s after you
 drifted`. At the end of the script there is no bridge request: when no point
@@ -107,6 +111,15 @@ is pending after the current one, or the current last point is already
 credited, Activity logs
 `Off script at the end: nothing left to bridge to` instead. Activity entries
 are sorted by their talk-time timestamp, newest first.
+
+### Microphone silence and banners
+
+Chrome's `no-speech` error is normal silence: it shows no banner, restarts
+recognition quietly, and the pill reads `Listening · waiting for you` until
+speech resumes. The red banner is reserved for a blocked microphone or for no
+audio at all detected during the first **30 seconds** after Start. When a
+banner appears it sits above the live top bar in normal flow, so it never
+covers the script.
 
 ### Dropped points and the shared projection
 

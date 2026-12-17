@@ -3,7 +3,7 @@ import { createLedger, markDropped, setPointText } from '../src/ledger';
 import { chipsFor, plannedForDisplay, type SessionState } from '../src/view';
 import {
   allPointsCovered, clockSummary, comingUp, convertEvent, dropNote, finishHeadline, finishMetrics,
-  finishedSummary, listeningPill, mustSayItems, plainActivity, setupSummary, sortActivity, truncateWords,
+  finishedSummary, listeningPill, liveBanner, mustSayItems, plainActivity, setupSummary, sortActivity, truncateWords,
 } from '../src/ui-format';
 
 function stateWith(overrides: Partial<SessionState> = {}): SessionState {
@@ -48,9 +48,19 @@ describe('setup and clock wording', () => {
     const ledger = { ...createLedger([{ id: 'p1', text: 'hello', must: true }], 60), paceWpm: 112 };
     const state = stateWith({ ledger });
     expect(listeningPill(state, '', false)).toBe('Listening · 112 words a minute');
+    expect(listeningPill(state, 'waiting', false)).toBe('Listening · waiting for you');
     expect(listeningPill(state, 'restarting (session ended)', false)).toBe('Reconnecting microphone · 112 words a minute');
     expect(listeningPill(state, 'mic error: not-allowed', false)).toBe('Microphone error · 112 words a minute');
     expect(listeningPill(state, '', true)).toBe('Finished');
+  });
+
+  it('shows the red banner only for blocked microphones or 30 seconds with no audio at all', () => {
+    expect(liveBanner({ apiNotice: '', speechError: '', heardAudio: false, quietSec: 29 })).toBe('');
+    expect(liveBanner({ apiNotice: '', speechError: '', heardAudio: false, quietSec: 30 }))
+      .toContain('No audio detected yet');
+    expect(liveBanner({ apiNotice: '', speechError: '', heardAudio: true, quietSec: 60 })).toBe('');
+    expect(liveBanner({ apiNotice: '', speechError: 'Microphone permission was blocked.', heardAudio: false, quietSec: 0 }))
+      .toBe('Microphone permission was blocked.');
   });
 });
 

@@ -47,6 +47,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
 
   let stopped = false;
   let fatal = false;
+  let waiting = false;
   let current: RecognitionLike | null = null;
   let retryDelay = RETRY_MS;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
@@ -64,7 +65,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
   const scheduleRestart = (reason: string, delay: number): void => {
     if (stopped || fatal) return;
     clearRestart();
-    handlers.onStatus?.('restarting (' + reason + ')');
+    if (!waiting) handlers.onStatus?.('restarting (' + reason + ')');
     log('restart in ' + delay + 'ms: ' + reason);
     if (delay <= 0) { open(); return; }
     restartTimer = setTimeout(() => { restartTimer = null; open(); }, delay);
@@ -99,7 +100,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
       log('onstart');
       if (current !== recognition) return;
       retryDelay = RETRY_MS;
-      handlers.onStatus?.('listening');
+      handlers.onStatus?.(waiting ? 'waiting' : 'listening');
       armWatchdog(recognition);
     };
     recognition.onresult = (event) => {
@@ -136,10 +137,22 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
         emitted += 1;
       }
       previous = all;
-      if (fresh.length > 0) handlers.onWords(fresh);
+      if (fresh.length > 0) {
+        waiting = false;
+        errorReason = '';
+        handlers.onStatus?.('listening');
+        handlers.onWords(fresh);
+      }
     };
     recognition.onerror = (event) => {
       log('onerror ' + event.error);
+      if (event.error === 'no-speech') {
+        waiting = true;
+        errorReason = 'no-speech';
+        handlers.onStatus?.('waiting');
+        return;
+      }
+      waiting = false;
       errorReason = event.error;
       handlers.onError?.(event.error);
       if (FATAL.has(event.error)) {
@@ -168,6 +181,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
       const message = error instanceof Error ? error.message : String(error);
       log('start error: ' + message);
       current = null;
+      waiting = false;
       handlers.onError?.(message);
       scheduleRestart('start failed: ' + message, retryDelay);
       retryDelay = Math.min(MAX_RETRY_MS, retryDelay * 2);

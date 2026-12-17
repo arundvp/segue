@@ -174,25 +174,61 @@ describe('Session bridge', () => {
     expect(session.state.bridge).toBe('');
   });
 
-  it('clears the bridge card after 12 seconds', async () => {
+  it('keeps one bridge unchanged through 40 seconds of silence', async () => {
     let t = 0;
+    let calls = 0;
     const session = new Session(bridgePoints, 60, {
       now: () => t,
       ...quick,
-      bridgeFn: async () => bridgeOutcome,
+      bridgeFn: async () => { calls += 1; return bridgeOutcome; },
     });
     session.hear(['alpha', 'beta']);
     session.hear(tangent);
     session.addFinalSentence('The tangent was finalized.');
     await flush();
     expect(session.state.bridge).toContain('detour');
-    session.hear(['gamma']);
-    t = 11999;
-    session.tick(0);
-    expect(session.state.bridge).toContain('detour');
-    t = 12000;
-    session.tick(0);
-    expect(session.state.bridge).toBe('');
+    const shown = session.state.bridge;
+    for (let second = 0; second < 40; second += 1) {
+      t += 1000;
+      session.tick(1);
+    }
+    await flush();
+    expect(calls).toBe(1);
+    expect(session.state.bridge).toBe(shown);
+  });
+
+  it('replaces a bridge only after 12 new off-script words and at most twice per drift', async () => {
+    let calls = 0;
+    const session = new Session(bridgePoints, 60, {
+      ...quick,
+      bridgeFn: async () => {
+        calls += 1;
+        return {
+          ...bridgeOutcome,
+          text: calls === 1
+            ? 'So the detour brings us back to the plan.'
+            : 'A short detour returns us to the plan.',
+        };
+      },
+    });
+    session.hear(['alpha', 'beta']);
+    session.hear(tangent);
+    await flush();
+    expect(calls).toBe(1);
+    const first = session.state.bridge;
+    session.hear(Array.from({ length: 11 }, (_, index) => 'zz' + index));
+    await flush();
+    expect(calls).toBe(1);
+    expect(session.state.bridge).toBe(first);
+    session.hear(['zz11']);
+    await flush();
+    expect(calls).toBe(2);
+    const second = session.state.bridge;
+    expect(second).not.toBe(first);
+    session.hear(Array.from({ length: 12 }, (_, index) => 'yy' + index));
+    await flush();
+    expect(calls).toBe(2);
+    expect(session.state.bridge).toBe(second);
   });
 
   it('discards a bridge that arrives after the speaker has come back', async () => {

@@ -5,7 +5,7 @@ import { startMic, type Mic } from './sources/mic.ts';
 import { startWhisper, type Whisper } from './sources/whisper.ts';
 import { startStream, type Stream } from './sources/stream.ts';
 import { byId } from './ui-dom.ts';
-import { allPointsCovered, convertEvent, currentLine, formatMinutesSeconds, sortActivity, type ActivityEntry } from './ui-format.ts';
+import { allPointsCovered, convertEvent, currentLine, formatMinutesSeconds, liveBanner, sortActivity, type ActivityEntry } from './ui-format.ts';
 import { renderLive } from './ui-render.ts';
 import { DEMO_POINTS, DEMO_TARGET_SEC } from './ui-demo.ts';
 import { apiFetch } from './api.ts';
@@ -20,13 +20,7 @@ function plainSpeechError(message: string): string {
   if (message.includes('not-allowed') || message.includes('service-not-allowed')) {
     return 'Microphone permission was blocked. Allow it in Chrome and try again.';
   }
-  if (message === 'no-speech') return 'No speech was heard. Check your microphone and try again.';
-  if (message.includes('network')) return 'Chrome’s speech service could not be reached.';
-  return 'Speech input problem: ' + message;
-}
-
-function plainStateError(message: string): string {
-  return message.replace(/_/g, ' ');
+  return '';
 }
 
 export function mountLive(onStop: () => void): LiveController {
@@ -37,6 +31,7 @@ export function mountLive(onStop: () => void): LiveController {
   let apiNotice = '';
   let micStatus = '';
   let quiet = 0;
+  let heardAudio = false;
   let finished = false;
   let lastCutFrom: number | null = null;
   let startSpec: { points: PointInput[]; targetSec: number; demoMode: boolean } | null = null;
@@ -136,12 +131,8 @@ export function mountLive(onStop: () => void): LiveController {
     lastKeptReason = state.keptReason;
   };
 
-  const currentError = (state: SessionState): string => {
-    if (apiNotice) return apiNotice;
-    if (speechError) return speechError;
-    if (state.error && !/^bridge/i.test(state.error)) return plainStateError(state.error);
-    if (quiet >= 6) return 'No speech detected yet. Check Chrome’s microphone permission and selected input.';
-    return '';
+  const currentError = (): string => {
+    return liveBanner({ apiNotice, speechError, heardAudio, quietSec: quiet });
   };
 
   const render = (): void => {
@@ -169,7 +160,7 @@ export function mountLive(onStop: () => void): LiveController {
     trackActivity(state);
     renderLive({
       state, saidAt, activity, micStatus, finished,
-      errorText: currentError(state), previousTargetSec: lastCutFrom,
+      errorText: currentError(), previousTargetSec: lastCutFrom,
     });
   };
 
@@ -201,24 +192,35 @@ export function mountLive(onStop: () => void): LiveController {
   const startSpeech = async (active: Session): Promise<void> => {
     const onWords = (words: string[]): void => {
       if (session !== active || finished || words.length === 0) return;
+      heardAudio = true;
       quiet = 0;
+      if (micStatus === 'waiting') micStatus = 'listening';
       speechError = '';
       active.hear(words);
       render();
     };
     const onError = (message: string): void => {
       if (session !== active || finished) return;
+      if (message === 'no-speech') {
+        speechError = '';
+        micStatus = 'waiting';
+        render();
+        return;
+      }
       speechError = plainSpeechError(message);
       render();
     };
     const onFinalSentence = (text: string): void => {
       if (session !== active || finished) return;
+      heardAudio = true;
+      quiet = 0;
       active.addFinalSentence(text);
       render();
     };
     const onStatus = (status: string): void => {
       if (session !== active || finished) return;
       micStatus = status;
+      if (status === 'waiting') speechError = '';
       render();
     };
     try {
@@ -267,6 +269,7 @@ export function mountLive(onStop: () => void): LiveController {
     apiNotice = '';
     micStatus = '';
     quiet = 0;
+    heardAudio = false;
     finished = false;
     offLogged = false;
     lastCutFrom = null;
@@ -300,8 +303,7 @@ export function mountLive(onStop: () => void): LiveController {
         return;
       }
       active.tick(1);
-      const state = active.state;
-      if (state.transcript.length === 0 && !state.partial) quiet += 1;
+      if (!heardAudio) quiet += 1;
       render();
     }, 1000);
     void startSpeech(active);

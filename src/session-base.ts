@@ -47,6 +47,7 @@ export class SessionBase {
   protected offScriptFinalized: string[] = [];
   protected offScriptWords: string[] = [];
   protected missWords: string[] = [];
+  protected offScriptWordTotal = 0;
   protected lastFinalized: { parts: string[]; elapsedSec: number; now: number } | null = null;
   protected order: string[] = [];
   protected frozen: string[] = [];
@@ -67,13 +68,13 @@ export class SessionBase {
   protected lastRewriteAt = Number.NEGATIVE_INFINITY;
   protected lastBridgeAt = Number.NEGATIVE_INFINITY;
   protected lastBridgeElapsedSec = Number.NEGATIVE_INFINITY;
-  protected bridgeShownAt: number | null = null;
-  protected bridgeShownElapsedSec: number | null = null;
   protected bridgeTargetId: string | undefined;
   protected bridgeMatchedBase = 0;
   protected bridgeBusy = false;
   protected bridgeToken = 0;
   protected bridgeEndLogged = false;
+  protected bridgesRequestedThisDrift = 0;
+  protected bridgeWrittenWordTotal = 0;
   protected lastCatchUpAt = Number.NEGATIVE_INFINITY;
   protected lastCatchUpBudget: number | null = null;
   protected paceMeasured = false;
@@ -172,8 +173,6 @@ export class SessionBase {
 
   protected clearBridgeCard(): void {
     this.bridgeText = '';
-    this.bridgeShownAt = null;
-    this.bridgeShownElapsedSec = null;
     this.bridgeTargetId = undefined;
     this.bridgeMatchedBase = 0;
   }

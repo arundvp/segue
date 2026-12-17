@@ -12,9 +12,9 @@ const MIN_WORDS_FOR_DRIFT = 20;
 const OFF_SCRIPT_DELAY_MS = 3000;
 const BRIDGE_DELAY_MS = 1500;
 const BRIDGE_COOLDOWN_MS = 10000;
-const BRIDGE_VISIBLE_MS = 12000;
 const BRIDGE_RETURN_WORDS = 3;
 const BRIDGE_MIN_TANGENT_WORDS = 6;
+const BRIDGE_REPLACEMENT_WORDS = 12;
 const MAX_BRIDGE_WORDS = 60;
 const COOLDOWN_MS = 10000;
 export class Session extends SessionBase {
@@ -80,6 +80,9 @@ export class Session extends SessionBase {
           this.offScriptFinalized = [];
           this.offScriptWords = [];
           this.missWords = [];
+          this.offScriptWordTotal = 0;
+          this.bridgesRequestedThisDrift = 0;
+          this.bridgeWrittenWordTotal = 0;
           this.lastFinalized = null;
           this.replannedOff = false;
           this.bridgeEndLogged = false;
@@ -88,6 +91,9 @@ export class Session extends SessionBase {
           this.offSinceElapsedSec = this.ledger.elapsedSec;
           this.replannedOff = false;
           this.bridgeEndLogged = false;
+          this.offScriptWordTotal = 0;
+          this.bridgesRequestedThisDrift = 0;
+          this.bridgeWrittenWordTotal = 0;
           this.offScriptFinalized = [];
           const last = this.lastFinalized;
           if (last) {
@@ -117,9 +123,11 @@ export class Session extends SessionBase {
       if (this.ledger.state === 'OFF_SCRIPT') {
         if (stateBefore !== 'OFF_SCRIPT') {
           this.offScriptWords = [...this.missWords].slice(-MAX_BRIDGE_WORDS);
+          this.offScriptWordTotal = this.missWords.length;
           this.missWords = [];
         } else {
           this.offScriptWords = [...this.offScriptWords, word].slice(-MAX_BRIDGE_WORDS);
+          this.offScriptWordTotal += 1;
         }
       } else {
         this.offScriptWords = [];
@@ -267,12 +275,11 @@ export class Session extends SessionBase {
 
   private maybeBridge(): void {
     const now = this.nowMs();
-    this.updateBridgeCard(now);
+    this.updateBridgeCard();
     if (this.bridgeBusy) {
       if (this.ledger.state !== 'OFF_SCRIPT') this.cancelBridgeRequest();
       return;
     }
-    if (this.bridgeText !== '') return;
     if (this.ledger.state !== 'OFF_SCRIPT' || this.offSince === null) return;
     if (this.bridgeAtEnd()) {
       if (!this.bridgeEndLogged) {
@@ -281,21 +288,28 @@ export class Session extends SessionBase {
       }
       return;
     }
-    if (this.tangentWordCount() < BRIDGE_MIN_TANGENT_WORDS) return;
-    const delay = this.deps.bridgeDelayMs ?? this.deps.offScriptDelayMs ?? BRIDGE_DELAY_MS;
-    const waitedMs = now - this.offSince;
-    const waitedElapsedMs = (this.ledger.elapsedSec - this.offSinceElapsedSec) * 1000;
-    if (Math.max(waitedMs, waitedElapsedMs) < delay) return;
-    const cooldown = this.deps.bridgeCooldownMs ?? BRIDGE_COOLDOWN_MS;
-    const sinceMs = now - this.lastBridgeAt;
-    const sinceElapsedMs = (this.ledger.elapsedSec - this.lastBridgeElapsedSec) * 1000;
-    if (Math.max(sinceMs, sinceElapsedMs) < cooldown) return;
+    if (this.bridgesRequestedThisDrift >= 2) return;
+    if (this.bridgeText !== '') {
+      if (this.offScriptWordTotal - this.bridgeWrittenWordTotal < BRIDGE_REPLACEMENT_WORDS) return;
+    } else {
+      if (this.tangentWordCount() < BRIDGE_MIN_TANGENT_WORDS) return;
+      const delay = this.deps.bridgeDelayMs ?? this.deps.offScriptDelayMs ?? BRIDGE_DELAY_MS;
+      const waitedMs = now - this.offSince;
+      const waitedElapsedMs = (this.ledger.elapsedSec - this.offSinceElapsedSec) * 1000;
+      if (Math.max(waitedMs, waitedElapsedMs) < delay) return;
+      const cooldown = this.deps.bridgeCooldownMs ?? BRIDGE_COOLDOWN_MS;
+      const sinceMs = now - this.lastBridgeAt;
+      const sinceElapsedMs = (this.ledger.elapsedSec - this.lastBridgeElapsedSec) * 1000;
+      if (Math.max(sinceMs, sinceElapsedMs) < cooldown) return;
+    }
     const nextId = this.nextPendingPointId();
     if (!nextId) return;
     const next = this.ledger.points.find((point) => point.id === nextId);
     if (!next || countWords(next.text) < 5) return;
     this.lastBridgeAt = now;
     this.lastBridgeElapsedSec = this.ledger.elapsedSec;
+    this.bridgesRequestedThisDrift += 1;
+    this.bridgeWrittenWordTotal = this.offScriptWordTotal;
     void this.requestBridge(nextId);
   }
 
@@ -331,14 +345,11 @@ export class Session extends SessionBase {
     return !hasPendingAfter;
   }
 
-  private updateBridgeCard(now: number): void {
+  private updateBridgeCard(): void {
     if (this.bridgeText === '') return;
     const returned = this.bridgeTargetId !== undefined &&
       this.matchedWordsInPoint(this.bridgeTargetId) - this.bridgeMatchedBase >= BRIDGE_RETURN_WORDS;
-    const expiredMs = this.bridgeShownAt !== null && now - this.bridgeShownAt >= BRIDGE_VISIBLE_MS;
-    const expiredSec = this.bridgeShownElapsedSec !== null &&
-      this.ledger.elapsedSec - this.bridgeShownElapsedSec >= BRIDGE_VISIBLE_MS / 1000;
-    if (returned || expiredMs || expiredSec) this.clearBridgeCard();
+    if (returned) this.clearBridgeCard();
   }
 
   private cancelBridgeRequest(): void {
@@ -394,8 +405,6 @@ export class Session extends SessionBase {
     }
     this.bridgeText = result.bridgeText;
     this.bridgeTargetId = result.nextPointId;
-    this.bridgeShownAt = this.nowMs();
-    this.bridgeShownElapsedSec = this.ledger.elapsedSec;
     this.bridgeMatchedBase = this.matchedWordsInPoint(result.nextPointId);
     const shownAt = this.nowMs();
     const driftMs = this.offSince === null

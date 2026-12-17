@@ -116,10 +116,13 @@ reaches zero.
   off script and at least six tangent words are available, the model writes one
   sentence of at most 22 words connecting the tangent to the next point. It
   uses finalized tangent sentences if any, otherwise the stable interim words
-  passed to the tracker, and never waits for a final result. Bridge requests
-  have their own 10-second cooldown and are not blocked by a re-plan or catch-up.
-  The card stays until three words of the next line are said or 12 s pass, and
-  a bridge that arrives after the speaker returns is discarded. The verifier
+  passed to the tracker, and never waits for a final result. New and retry
+  bridge requests have their own 10-second cooldown and are not blocked by a
+  re-plan or catch-up.
+  The card stays until three words of the next line are said; it does not
+  expire, and a replacement needs at least 12 new off-script words (at most
+  twice per drift). A bridge that arrives after the speaker returns is
+  discarded. The verifier
   rejects too-long sentences, trailing dashes, new numbers or names, and
   sentences that repeat the next point; rejected bridges are logged in
   Activity, not shown as a banner. Time to first token and total time are
