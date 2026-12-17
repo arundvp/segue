@@ -1,8 +1,8 @@
 import { byId, setText } from './ui-dom.ts';
 import {
-  allPointsCovered, clockSummary, comingUp, currentLine, dropNote, finishedSummary, formatClock,
-  heardJustNow, lastSpokenLine, listeningPill, mustSayItems, nextLine, progressPercent,
-  type ActivityEntry,
+  allPointsCovered, clockSummary, comingUp, currentLine, dropNote, finishHeadline, finishMetrics,
+  finishedSummary, formatClock, formatMinutesSeconds, heardJustNow, lastSpokenLine, listeningPill,
+  mustSayItems, nextLine, progressPercent, type ActivityEntry,
 } from './ui-format.ts';
 import type { SessionState } from './view.ts';
 
@@ -26,20 +26,12 @@ function mustIcon(state: string): string {
   return ALERT_ICON;
 }
 
-function emptyNote(text: string): HTMLElement {
-  const note = document.createElement('p');
-  note.className = 'empty-note';
-  note.textContent = text;
-  return note;
-}
-
-function renderComing(state: SessionState): void {
+function renderComing(state: SessionState): number {
   const list = byId('coming-list');
   const items = comingUp(state);
   if (items.length === 0) {
-    const done = state.ledger.points.length > 0 && state.ledger.points.every((point) => point.status !== 'pending');
-    list.replaceChildren(emptyNote(done ? 'All points covered.' : 'Nothing else planned.'));
-    return;
+    list.replaceChildren();
+    return 0;
   }
   const timeRemains = state.ledger.targetSec - state.ledger.elapsedSec > 0;
   list.replaceChildren(...items.map((item) => {
@@ -76,19 +68,21 @@ function renderComing(state: SessionState): void {
     }
     return row;
   }));
+  return items.length;
 }
 
-function renderMustSay(model: LiveRenderModel): void {
+function renderMustSay(model: LiveRenderModel): number {
   const list = byId('must-list');
   const items = mustSayItems(model.state, model.saidAt);
   if (items.length === 0) {
-    list.replaceChildren(emptyNote('No must-say points.'));
-    return;
+    list.replaceChildren();
+    return 0;
   }
   list.replaceChildren(...items.map((item) => {
     const row = document.createElement('div');
     row.className = 'must-item';
     row.dataset.state = item.state;
+    row.title = item.fullText;
     const icon = document.createElement('span');
     icon.className = 'must-icon';
     icon.innerHTML = mustIcon(item.state);
@@ -96,6 +90,7 @@ function renderMustSay(model: LiveRenderModel): void {
     body.className = 'must-body';
     const text = document.createElement('div');
     text.className = 'must-text';
+    text.title = item.fullText;
     text.textContent = 'Point ' + item.number + ' · ' + item.text;
     const label = document.createElement('div');
     label.className = 'must-label';
@@ -104,13 +99,14 @@ function renderMustSay(model: LiveRenderModel): void {
     row.append(icon, body);
     return row;
   }));
+  return items.length;
 }
 
-function renderActivity(model: LiveRenderModel): void {
+function renderActivity(model: LiveRenderModel): number {
   const list = byId('activity-list');
   if (model.activity.length === 0) {
-    list.replaceChildren(emptyNote('Nothing yet.'));
-    return;
+    list.replaceChildren();
+    return 0;
   }
   list.replaceChildren(...model.activity.map((entry) => {
     const row = document.createElement('div');
@@ -124,14 +120,40 @@ function renderActivity(model: LiveRenderModel): void {
     row.append(time, text);
     return row;
   }));
+  return model.activity.length;
+}
+
+function renderFinish(state: SessionState): void {
+  setText('finish-headline', finishHeadline(state));
+  const metrics = finishMetrics(state);
+  const rows = ['Points said: ' + metrics.pointsSaid + ' of ' + metrics.pointsTotal];
+  if (metrics.mustTotal > 0) {
+    rows.push('Must-say points said: ' + metrics.mustSaid + ' of ' + metrics.mustTotal);
+  }
+  rows.push('Bridges written: ' + metrics.bridgesWritten);
+  rows.push('Lines shortened: ' + metrics.linesShortened + ' · Lines dropped: ' + metrics.linesDropped);
+  const stats = byId('finish-stats');
+  stats.replaceChildren(...rows.map((text) => {
+    const row = document.createElement('div');
+    row.className = 'finish-stat';
+    row.textContent = text;
+    return row;
+  }));
+  const missed = byId('finish-missed');
+  missed.hidden = metrics.missedMustSay.length === 0;
+  missed.textContent = metrics.missedMustSay.length > 0
+    ? 'Missed must-say: ' + metrics.missedMustSay.join(' · ')
+    : '';
 }
 
 export function renderLive(model: LiveRenderModel): void {
   const { state } = model;
   const remaining = Math.max(0, state.ledger.targetSec - state.ledger.elapsedSec);
   const ended = model.finished || allPointsCovered(state);
-  setText('clock', formatClock(remaining));
-  setText('clock-sub', clockSummary(state, model.previousTargetSec));
+  setText('clock', ended ? formatClock(state.ledger.elapsedSec) : formatClock(remaining));
+  setText('clock-sub', ended
+    ? 'time used · of ' + formatMinutesSeconds(state.ledger.targetSec)
+    : clockSummary(state, model.previousTargetSec));
   byId('clock-progress-bar').style.width = progressPercent(state) + '%';
   setText('listen-text', listeningPill(state, model.micStatus, ended));
   const pill = byId('listen-pill');
@@ -147,14 +169,25 @@ export function renderLive(model: LiveRenderModel): void {
   setText('finished-summary', finishedSummary(state));
   byId<HTMLButtonElement>('cut').disabled = ended || remaining < 90;
   setText('error', model.errorText);
-  setText('last-spoken', lastSpokenLine(state));
-  const bridge = state.bridge.trim();
+  const lastSpoken = lastSpokenLine(state);
+  setText('last-spoken', lastSpoken);
+  byId('last-spoken').hidden = ended || lastSpoken === '';
+  const bridge = ended ? '' : state.bridge.trim();
   byId('bridge-card').hidden = bridge === '';
   setText('bridge-text', bridge);
-  setText('now-line', currentLine(state));
-  setText('next-line', nextLine(state));
-  renderComing(state);
-  renderMustSay(model);
-  renderActivity(model);
-  setText('heard-now', heardJustNow(state));
+  const nowText = ended ? '' : currentLine(state);
+  const nextText = ended ? '' : nextLine(state);
+  setText('now-line', nowText);
+  setText('next-line', nextText);
+  byId('now-block').hidden = ended || nowText === '';
+  byId('next-block').hidden = ended || nextText === '';
+  const comingCount = ended ? 0 : renderComing(state);
+  byId('coming-block').hidden = ended || comingCount === 0;
+  byId('finish-card').hidden = !ended;
+  if (ended) renderFinish(state);
+  byId('must-card').hidden = renderMustSay(model) === 0;
+  byId('activity-card').hidden = renderActivity(model) === 0;
+  const heard = heardJustNow(state);
+  setText('heard-now', heard);
+  byId('heard-card').hidden = heard === '';
 }

@@ -32,15 +32,24 @@ export class Session extends SessionBase {
     }
     for (const word of canonicalizeWords(words)) {
       const stateBefore = this.ledger.state;
+      const positionBefore = this.align.position;
+      const currentId = this.script[positionBefore]?.pointId ?? this.script[positionBefore - 1]?.pointId;
       const heard = alignWord(this.align, word, this.script);
       this.align = heard.state;
       this.coverage.observe(word);
+      let event = heard.event;
       if (heard.event === 'SKIPPED') {
-        this.recordSkipped(heard.skipped);
-        this.followSpeaker(heard.skipped);
+        const targetId = this.script[this.align.position - 1]?.pointId;
+        const passed = this.pendingSkipped(heard.skipped, currentId, targetId, positionBefore);
+        if (passed.length > 0) {
+          this.recordSkipped(passed);
+        } else {
+          event = 'ON_SCRIPT';
+        }
+        this.followSpeaker(passed);
       }
-      if (heard.event !== 'ON_SCRIPT') {
-        this.ledger = setState(this.ledger, heard.event);
+      if (event !== 'ON_SCRIPT') {
+        this.ledger = setState(this.ledger, event);
       } else if (this.ledger.state !== 'ON_SCRIPT') {
         this.ledger = setState(this.ledger, 'ON_SCRIPT');
       }

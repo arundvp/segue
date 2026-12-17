@@ -143,6 +143,30 @@ export class SessionBase {
     return first >= 0 && this.align.position > first;
   }
 
+  protected pendingSkipped(
+    ids: string[],
+    currentId: string | undefined,
+    targetId: string | undefined,
+    positionBefore: number,
+  ): string[] {
+    const pending = ids.filter((id) => {
+      const point = this.ledger.points.find((candidate) => candidate.id === id);
+      return point?.status === 'pending';
+    });
+    if (!currentId || !targetId || currentId === targetId) {
+      return pending;
+    }
+    const pointOrder = [...new Set(this.script.map((word) => word.pointId))];
+    const currentIndex = pointOrder.indexOf(currentId);
+    const targetIndex = pointOrder.indexOf(targetId);
+    const firstCurrent = this.script.findIndex((word) => word.pointId === currentId);
+    const startedInOrder = firstCurrent >= 0 && positionBefore > firstCurrent;
+    if (startedInOrder && currentIndex >= 0 && targetIndex === currentIndex + 1) {
+      return pending.filter((id) => id !== currentId);
+    }
+    return pending;
+  }
+
   protected protectMustSay(): void {
     if (!this.paceMeasured || this.catchUpBusy) return;
     const result = runMustSayGuard({ ledger: this.ledger, order: this.order, frozen: this.frozen, started: (id) => this.pointStarted(id) });

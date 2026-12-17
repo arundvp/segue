@@ -20,8 +20,22 @@ export interface MustSayItem {
   id: string;
   number: string;
   text: string;
+  fullText: string;
   state: 'said' | 'scheduled' | 'at risk';
   label: string;
+}
+
+export interface FinishMetrics {
+  elapsedSec: number;
+  spareSec: number;
+  pointsSaid: number;
+  pointsTotal: number;
+  mustSaid: number;
+  mustTotal: number;
+  bridgesWritten: number;
+  linesShortened: number;
+  linesDropped: number;
+  missedMustSay: string[];
 }
 
 export function formatClock(seconds: number): string {
@@ -51,6 +65,12 @@ export function parsePoints(text: string): PointInput[] {
 export function pointNumber(id: string): string {
   const match = /(\d+)/.exec(id);
   return match ? match[1] : id;
+}
+
+export function truncateWords(text: string, maxWords = 8): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return text;
+  return words.slice(0, maxWords).join(' ') + '…';
 }
 
 export function setupSummary(points: PointInput[]): string {
@@ -104,6 +124,32 @@ export function finishedSummary(state: SessionState): string {
   const said = points.filter((point) => point.status === 'said').length;
   const mustSaid = points.filter((point) => point.must && point.status === 'said').length;
   return 'Finished · ' + said + ' of ' + points.length + ' points said · ' + mustSaid + ' must-say said';
+}
+
+export function finishMetrics(state: SessionState): FinishMetrics {
+  const points = state.ledger.points;
+  const must = points.filter((point) => point.must);
+  return {
+    elapsedSec: state.ledger.elapsedSec,
+    spareSec: Math.max(0, state.ledger.targetSec - state.ledger.elapsedSec),
+    pointsSaid: points.filter((point) => point.status === 'said').length,
+    pointsTotal: points.length,
+    mustSaid: must.filter((point) => point.status === 'said').length,
+    mustTotal: must.length,
+    bridgesWritten: state.events.filter((event) => /(?:^|·\s*)bridge shown:/.test(event)).length,
+    linesShortened: points.filter((point) => {
+      const original = state.originals.get(point.id);
+      return original !== undefined && original !== point.text;
+    }).length,
+    linesDropped: points.filter((point) => point.status === 'dropped').length,
+    missedMustSay: must.filter((point) => point.status !== 'said').map((point) => point.text),
+  };
+}
+
+export function finishHeadline(state: SessionState): string {
+  const metrics = finishMetrics(state);
+  return 'Finished in ' + formatMinutesSeconds(metrics.elapsedSec) + ' · ' +
+    formatMinutesSeconds(metrics.spareSec) + ' to spare';
 }
 
 export function dropNote(reason: DropReason | undefined, timeRemains: boolean): string {
@@ -181,7 +227,10 @@ export function mustSayItems(state: SessionState, saidAt: Map<string, number>): 
       : chip.state === 'scheduled'
         ? 'Scheduled · time reserved'
         : 'At risk';
-    return { id: chip.id, number: pointNumber(chip.id), text: chip.text, state: chip.state, label };
+    return {
+      id: chip.id, number: pointNumber(chip.id), text: truncateWords(chip.text), fullText: chip.text,
+      state: chip.state, label,
+    };
   });
 }
 

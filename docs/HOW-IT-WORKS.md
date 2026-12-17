@@ -40,7 +40,9 @@ is a non-common word. Common words alone can never confirm progress across a
 point boundary. `UNMATCHED_LIMIT = 6` unmatched words put the session into
 `OFF_SCRIPT`. When two confirming words land in a later point, the event is
 `SKIPPED`; `followSpeaker` moves that later point to `Now` and drops the
-skipped optional point so the screen follows the speaker.
+skipped optional point so the screen follows the speaker. Moving from one
+point to the next in order is not a skip; Activity logs a skip only when a
+pending point was actually passed over and remains skipped for 3 seconds.
 
 A point counts as **said** when at least **60%** of its non-common words have
 been matched (`0.6` in `src/coverage.ts`). If a point has only common words,

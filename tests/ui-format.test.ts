@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createLedger, markDropped, setPointText } from '../src/ledger';
 import { chipsFor, plannedForDisplay, type SessionState } from '../src/view';
 import {
-  allPointsCovered, clockSummary, comingUp, convertEvent, dropNote, finishedSummary,
-  listeningPill, mustSayItems, plainActivity, setupSummary,
+  allPointsCovered, clockSummary, comingUp, convertEvent, dropNote, finishHeadline, finishMetrics,
+  finishedSummary, listeningPill, mustSayItems, plainActivity, setupSummary, truncateWords,
 } from '../src/ui-format';
 
 function stateWith(overrides: Partial<SessionState> = {}): SessionState {
@@ -94,9 +94,12 @@ describe('live zones', () => {
         { id: 'p3', text: 'third', state: 'at risk' },
       ],
     });
-    expect(mustSayItems(state, new Map([['p1', 24]])).map((item) => item.label)).toEqual([
+    const items = mustSayItems(state, new Map([['p1', 24]]));
+    expect(items.map((item) => item.label)).toEqual([
       'Said at 0:24', 'Scheduled · time reserved', 'At risk',
     ]);
+    expect(truncateWords('one two three four five six seven eight nine')).toBe('one two three four five six seven eight…');
+    expect(items[0]).toMatchObject({ text: 'first', fullText: 'first' });
   });
 
   it('translates raw activity into plain language', () => {
@@ -137,5 +140,7 @@ describe('live zones', () => {
     const state = stateWith({ ledger: { ...ledger, points } });
     expect(finishedSummary(state)).toBe('Finished · 2 of 3 points said · 1 must-say said');
     expect(allPointsCovered(state)).toBe(true);
+    expect(finishMetrics(state)).toMatchObject({ pointsSaid: 2, pointsTotal: 3, mustSaid: 1, mustTotal: 1 });
+    expect(finishHeadline(state)).toMatch(/^Finished in 0:00 · 1:00 to spare$/);
   });
 });
