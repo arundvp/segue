@@ -2,24 +2,18 @@
 
 ## Build time — `nexus codex usage`
 
-Measured from the output of `nexus codex usage` captured on **2026-12-16**.
-The command reported **1 session** and **1,175 calls**, using **13M input
-tokens** and **1.35M output tokens** in total. Account ids, emails and keys
+Measured from the output of `nexus codex usage` captured on **2026-12-17**.
+The command reported **1 session** and **1,713 calls**, using **16M input
+tokens** and **1.98M output tokens** in total. Account ids, emails and keys
 are omitted here.
 
 | Model shown by the command | Calls | Input | Output | Cache read |
 | --- | ---: | ---: | ---: | ---: |
-| `deepseek-v4p1-flash-1017-ul…` | 295 | 1.49M | 327K | 66M |
-| `gpt-6.2-sol` | 9 | 279K | 3.1K | 2.19M |
-| `glm-5p3` | 6 | 199K | 5.2K | 987K |
-| `glm-5p3-flash` | 15 | 292K | 23.7K | 3.95M |
-| `deepseek-v4p1-flash-1017` | 5 | 210K | 5.1K | 805K |
-| `deepseek-v4p1-flash-1214` | 171 | 3.69M | 161K | 34M |
-| `deepseek-v4p1-flash-1214-ul…` | 670 | 6.87M | 820K | 340M |
-| `nexus/auto` | 4 | 2.1K | 1.7K | 1.23M |
+| `nexus/auto` | 1,713 | 16M | 1.98M | 704M |
 
-The command also noted that 1 sub-agent was included in the model totals.
-Names ending in `…` are displayed truncated by the command itself.
+The command also noted that 1 sub-agent was included in the model totals, and
+showed spend as `n/a`. The command reported the requested model `nexus/auto`
+in this capture.
 
 ## Run time — model `auto`
 
@@ -30,25 +24,24 @@ The table below is copied from the measured run in
 
 | Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median reasoning tokens | Median content tokens | Median tokens/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `deepseek-v4p1-flash-1214-ultrafast` | 25 | 807 ms | 1109 ms | 1048 ms | 1402 ms | 0 | 318 | 270.8 |
+| `deepseek-v4p1-flash-1214-ultrafast` | 25 | 853 ms | 1432 ms | 1150 ms | 1745 ms | 0 | 307 | 245.3 |
 
 ### Observed by call type
 
 | Call type | Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median reasoning tokens | Median content tokens |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Bridge | `deepseek-v4p1-flash-1214-ultrafast` | 5 | 805 ms | 989 ms | 819 ms | 1012 ms | 0 | 24 |
-| Catch-up | `deepseek-v4p1-flash-1214-ultrafast` | 20 | 814 ms | 1109 ms | 1090 ms | 1402 ms | 0 | 323 |
+| Bridge | `deepseek-v4p1-flash-1214-ultrafast` | 5 | 784 ms | 1041 ms | 796 ms | 1045 ms | 0 | 22 |
+| Catch-up | `deepseek-v4p1-flash-1214-ultrafast` | 20 | 867 ms | 1432 ms | 1176 ms | 1745 ms | 0 | 320 |
 
 This run sent `reasoning_effort: "none"`; no 400 fallback was needed. The 5
 bridge calls all came from `deepseek-v4p1-flash-1214-ultrafast`, and 5 of 5
 passed `checkBridge`. All 5 catch-up scenarios triggered and all 5 applied at
-least one accepted line; 55 of 390 candidate lines passed the per-line checks
-(14.1%), 36 lines were shortened in the final plans, and no scenario timed
-out. The median time from trigger to applied catch-up was 2246 ms and the
-slowest was 2338 ms (n=5). The earlier run had one catch-up call served by
-`glm-5p3` that took 7632 ms; the 4-second catch-up limit is kept, so a route
-that slow falls back to the plain plan and its late result is discarded.
-These are observations from the recorded runs, not a description of how Nexus
+least one accepted line; 58 of 385 candidate lines passed the per-line checks
+(15.1%), 35 lines were shortened in the final plans, and no scenario timed
+out. The median time from trigger to applied catch-up was 2511 ms and the
+slowest was 3171 ms (n=5). The 4-second catch-up limit is kept, so a slower
+route falls back to the plain plan and its late result is discarded.
+These are observations from the recorded run, not a description of how Nexus
 chooses a model. For routing policy, see the
 [Fireworks Nexus Auto documentation](https://docs.fireworks.ai/nexus/auto).
 

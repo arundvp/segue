@@ -1,19 +1,31 @@
 # Segue
 
-A browser teleprompter for rehearsing a talk. It listens to you speak, tracks
-your script word by word, tolerates small mishearings, and shows the words you
-skipped. The next two lines stay frozen. When you drift off script or fall
-behind the clock, plain code re-schedules the remaining points — in your order,
-dropping optional points from the end until the words fit — and a language
-model can write one bridge sentence or shortened catch-up lines. Plain code
-checks every model-written line before it is shown.
+Segue follows the speaker. When they go off script it shows one bridge
+sentence back to the next point. When they fall behind it shortens and drops
+optional lines so the starred must-say points still fit.
 
 ## Try it online
 
-Live preview: **https://YOUR-SEGUE-URL.onrender.com** (replace this placeholder with the Render URL after the first deploy).
+Live preview: **https://segue-gua6.onrender.com**
+
+Use desktop Chrome. The first load can take up to a minute while the free server wakes.
 
 Enter the access code you were given. Segue keeps it for this browser session
 only, and asks again in a new session.
+
+## Results at a glance
+
+Measured on 2026-12-16 across five placeholder talks written for the benchmark.
+Full details: [results-live.md](results-live.md).
+
+| Measure | Result |
+| --- | --- |
+| Model that answered | `deepseek-v4p1-flash-1214-ultrafast` (25 calls) |
+| Bridge responses passing `checkBridge` | 5/5 |
+| Bridge total time | median 796 ms; slowest 1045 ms |
+| Catch-up scenarios applied | 5/5 |
+| Time to applied catch-up | median 2511 ms; slowest 3171 ms |
+| Catch-up candidate lines passing per-line checks | 58/385 (15.1%) |
 
 ## Documentation
 
@@ -128,6 +140,20 @@ reaches zero.
   Activity, not shown as a banner. Time to first token and total time are
   logged for every call.
 
+## Model settings
+
+These values are read from the current code:
+
+- **Endpoint:** `https://api.fireworks.ai/inference/v1/chat/completions`, called with streamed SSE (`server/index.ts`).
+- **Model:** `"auto"` by default (`MODEL = 'auto'`; `FIREWORKS_MODEL` can override it).
+- **`reasoning_effort`:** `"none"`. If the API returns HTTP 400, the client retries once with `"low"` and remembers that for the session (`src/planner.ts`).
+- **`max_tokens`:** `120` for a bridge call; `60 * input.points.length + 100` for a catch-up call (`src/planner.ts`).
+- **Parallel candidates:** `3` initial catch-up candidates requested in parallel (`src/catchup-run.ts`).
+- **Repair call:** one follow-up call for failed lines only when at least one line failed verification; it uses the same `max_tokens` formula with only the failed points in `input.points` (`src/catchup-run.ts`).
+- **Catch-up timeout:** `4000 ms` (`CATCH_UP_TIMEOUT_MS`); after that the plain-code plan is used and late results are discarded (`src/catchup-run.ts`, `src/session.ts`).
+- **Bridge cooldown:** `10000 ms` between new or retry bridge requests (`BRIDGE_COOLDOWN_MS`, `src/session.ts`). A shown bridge is replaced only after 12 new off-script words and at most twice per drift.
+- **Catch-up cooldown:** `15000 ms` (`CATCH_UP_COOLDOWN_MS`) with a `5000 ms` minimum gap (`CATCH_UP_MIN_GAP_MS`, `src/session-base.ts`); a pace drop that makes the budget more than 15% smaller allows a re-plan after the minimum gap.
+
 ## Benchmark results
 
 `npm run bench` replays five placeholder talks through four variants each
@@ -183,4 +209,6 @@ recorded in [`results-live.md`](results-live.md).
 - **No persistence.** Reloading the page loses the talk; there are no accounts,
   no recording, and no mobile support.
 
-Built with AI coding assistance through Fireworks Nexus.
+## AI assistance
+
+All application code was written by Codex running through Fireworks Nexus. Claude (Anthropic) was used outside Nexus for idea research, the build specification, code review, the interface mockup, the prompts given to Codex and the demo script.
