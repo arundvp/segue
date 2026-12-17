@@ -7,6 +7,18 @@ export interface ActivityEntry {
   text: string;
 }
 
+function activitySeconds(time: string): number {
+  const match = /^(\d+):(\d{2})$/.exec(time.trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : 0;
+}
+
+export function sortActivity(entries: ActivityEntry[]): ActivityEntry[] {
+  return entries
+    .map((entry, index) => ({ entry, index, seconds: activitySeconds(entry.time) }))
+    .sort((a, b) => b.seconds - a.seconds || a.index - b.index)
+    .map((item) => item.entry);
+}
+
 export interface ComingUpItem {
   id: string;
   number: string;

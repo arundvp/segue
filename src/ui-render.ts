@@ -2,7 +2,7 @@ import { byId, setText } from './ui-dom.ts';
 import {
   allPointsCovered, clockSummary, comingUp, currentLine, dropNote, finishHeadline, finishMetrics,
   finishedSummary, formatClock, formatMinutesSeconds, heardJustNow, lastSpokenLine, listeningPill,
-  mustSayItems, nextLine, progressPercent, type ActivityEntry,
+  mustSayItems, nextLine, progressPercent, sortActivity, type ActivityEntry,
 } from './ui-format.ts';
 import type { SessionState } from './view.ts';
 
@@ -104,11 +104,12 @@ function renderMustSay(model: LiveRenderModel): number {
 
 function renderActivity(model: LiveRenderModel): number {
   const list = byId('activity-list');
-  if (model.activity.length === 0) {
+  const entries = sortActivity(model.activity);
+  if (entries.length === 0) {
     list.replaceChildren();
     return 0;
   }
-  list.replaceChildren(...model.activity.map((entry) => {
+  list.replaceChildren(...entries.map((entry) => {
     const row = document.createElement('div');
     row.className = 'activity-item';
     const time = document.createElement('span');
@@ -120,7 +121,7 @@ function renderActivity(model: LiveRenderModel): number {
     row.append(time, text);
     return row;
   }));
-  return model.activity.length;
+  return entries.length;
 }
 
 function renderFinish(state: SessionState): void {

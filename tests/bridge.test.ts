@@ -46,7 +46,10 @@ describe('Session bridge', () => {
   });
 
   it('clears the bridge and stops asking once every point is covered', async () => {
-    const session = new Session([{ id: 'p1', text: 'alpha beta gamma delta epsilon', must: true }], 60, {
+    const session = new Session([
+      { id: 'p1', text: 'alpha beta gamma delta epsilon', must: true },
+      { id: 'p2', text: 'zeta eta theta iota kappa', must: true },
+    ], 60, {
       ...quick,
       bridgeFn: async () => ({ ...bridgeOutcome, text: 'So the detour brings us back.' }),
     });
@@ -54,9 +57,10 @@ describe('Session bridge', () => {
     session.addFinalSentence('The tangent went off topic.');
     await flush();
     expect(session.state.bridge).toContain('detour');
-    session.hear(['alpha', 'beta', 'gamma', 'delta', 'epsilon']);
+    session.hear(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa']);
     expect(session.state.bridge).toBe('');
     expect(session.state.ledger.points[0].status).toBe('said');
+    expect(session.state.ledger.points[1].status).toBe('said');
   });
 
   it('skips the bridge when the next point has fewer than five words', async () => {
@@ -277,5 +281,41 @@ describe('Session bridge', () => {
     t = 3000;
     session.tick(1.5);
     expect(session.state.bridge).toContain('detour');
+  });
+
+  it('does not request a bridge after the last point and logs that nothing is left', async () => {
+    let calls = 0;
+    const session = new Session([{ id: 'p1', text: 'alpha beta gamma delta epsilon', must: true }], 60, {
+      ...quick,
+      bridgeFn: async () => { calls += 1; return bridgeOutcome; },
+    });
+    session.hear(['alpha', 'beta', 'gamma', 'delta', 'epsilon']);
+    expect(session.state.ledger.points[0].status).toBe('said');
+    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.addFinalSentence('zebra mountain coffee window.');
+    await flush();
+    expect(calls).toBe(0);
+    expect(session.state.bridge).toBe('');
+    expect(session.state.events.some((event) => event.includes('Off script at the end: nothing left to bridge to'))).toBe(true);
+  });
+
+  it('does not bridge to a credited last point', async () => {
+    let calls = 0;
+    const session = new Session([{
+      id: 'p1',
+      text: 'alpha bravo charlie delta echo foxtrot golf hotel india juliet',
+      must: true,
+    }], 60, {
+      ...quick,
+      bridgeFn: async () => { calls += 1; return bridgeOutcome; },
+    });
+    session.hear(['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel']);
+    expect(session.state.ledger.points[0].credited).toBe(true);
+    expect(session.state.ledger.points[0].status).toBe('pending');
+    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.addFinalSentence('zebra mountain coffee window.');
+    await flush();
+    expect(calls).toBe(0);
+    expect(session.state.events.some((event) => event.includes('Off script at the end: nothing left to bridge to'))).toBe(true);
   });
 });

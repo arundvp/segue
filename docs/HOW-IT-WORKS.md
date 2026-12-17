@@ -99,7 +99,11 @@ are not blocked by a re-plan or an in-flight catch-up. The bridge card stays
 visible until the speaker has matched **3 words** of the next line or for
 **12 seconds**, whichever comes first. If the speaker comes back before the
 bridge response arrives, the late response is discarded and Activity logs
-`Bridge not needed: you came back`.
+`Bridge not needed: you came back`. At the end of the script there is no
+bridge request: when no point is pending after the current one, or the current
+last point is already credited, Activity logs
+`Off script at the end: nothing left to bridge to` instead. Activity entries
+are sorted by their talk-time timestamp, newest first.
 
 ### Dropped points and the shared projection
 

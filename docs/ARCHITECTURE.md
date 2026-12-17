@@ -159,5 +159,8 @@ the next line or 12 seconds pass. If the speaker returns before the reply
 arrives, the reply is discarded and Activity logs `Bridge not needed: you came
 back`. A rejected sentence never becomes a red banner; it is logged in
 Activity as `Bridge skipped: reason` while the original script stays in place.
+At the end of the script, when no pending point follows the current one (or
+the last point is already credited), no bridge request is made and Activity
+logs `Off script at the end: nothing left to bridge to`.
 The model only writes the sentence; the tracker, verifier and screen decide
 whether it is shown.

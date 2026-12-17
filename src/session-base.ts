@@ -71,6 +71,7 @@ export class SessionBase {
   protected bridgeMatchedBase = 0;
   protected bridgeBusy = false;
   protected bridgeToken = 0;
+  protected bridgeEndLogged = false;
   protected lastCatchUpAt = Number.NEGATIVE_INFINITY;
   protected lastCatchUpBudget: number | null = null;
   protected paceMeasured = false;

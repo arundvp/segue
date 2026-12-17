@@ -71,10 +71,12 @@ export class Session extends SessionBase {
           this.offScriptFinalized = [];
           this.lastFinalized = null;
           this.replannedOff = false;
+          this.bridgeEndLogged = false;
         } else if (this.ledger.state === 'OFF_SCRIPT' && stateBefore !== 'OFF_SCRIPT') {
           this.offSince = this.nowMs();
           this.offSinceElapsedSec = this.ledger.elapsedSec;
           this.replannedOff = false;
+          this.bridgeEndLogged = false;
           this.offScriptFinalized = [];
           const last = this.lastFinalized;
           if (last) {
@@ -250,6 +252,13 @@ export class Session extends SessionBase {
     }
     if (this.bridgeText !== '') return;
     if (this.ledger.state !== 'OFF_SCRIPT' || this.offSince === null) return;
+    if (this.bridgeAtEnd()) {
+      if (!this.bridgeEndLogged) {
+        this.bridgeEndLogged = true;
+        this.addEvent('Off script at the end: nothing left to bridge to');
+      }
+      return;
+    }
     if (this.offScriptFinalized.length === 0) return;
     const delay = this.deps.bridgeDelayMs ?? this.deps.offScriptDelayMs ?? BRIDGE_DELAY_MS;
     const waitedMs = now - this.offSince;
@@ -266,6 +275,27 @@ export class Session extends SessionBase {
     this.lastBridgeAt = now;
     this.lastBridgeElapsedSec = this.ledger.elapsedSec;
     void this.requestBridge(nextId);
+  }
+
+  private currentBridgePointId(): string | undefined {
+    const confirmed = this.align.position - 1;
+    if (confirmed >= 0) return this.script[confirmed]?.pointId;
+    return this.script[this.align.position]?.pointId ?? pendingPoints(this.ledger)[0]?.id;
+  }
+
+  private bridgeAtEnd(): boolean {
+    const pending = pendingPoints(this.ledger);
+    if (pending.length === 0) return true;
+    const currentId = this.currentBridgePointId();
+    if (!currentId) return false;
+    const currentIndex = this.ledger.points.findIndex((point) => point.id === currentId);
+    if (currentIndex < 0) return false;
+    const current = this.ledger.points[currentIndex];
+    if (current.credited && currentIndex === this.ledger.points.length - 1) return true;
+    const hasPendingAfter = this.ledger.points.some((point, index) =>
+      index > currentIndex && point.status === 'pending',
+    );
+    return !hasPendingAfter;
   }
 
   private updateBridgeCard(now: number): void {
@@ -309,9 +339,17 @@ export class Session extends SessionBase {
     }
     if (token !== this.bridgeToken) return;
     const returned = this.ledger.state !== 'OFF_SCRIPT' ||
+      pendingPoints(this.ledger).length === 0 ||
       this.matchedWordsInPoint(nextId) - matchedAtRequest >= BRIDGE_RETURN_WORDS;
     if (returned) {
       this.addEvent('Bridge not needed: you came back');
+      return;
+    }
+    if (this.bridgeAtEnd()) {
+      if (!this.bridgeEndLogged) {
+        this.bridgeEndLogged = true;
+        this.addEvent('Off script at the end: nothing left to bridge to');
+      }
       return;
     }
     if (!result) return;

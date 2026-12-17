@@ -3,7 +3,7 @@ import { createLedger, markDropped, setPointText } from '../src/ledger';
 import { chipsFor, plannedForDisplay, type SessionState } from '../src/view';
 import {
   allPointsCovered, clockSummary, comingUp, convertEvent, dropNote, finishHeadline, finishMetrics,
-  finishedSummary, listeningPill, mustSayItems, plainActivity, setupSummary, truncateWords,
+  finishedSummary, listeningPill, mustSayItems, plainActivity, setupSummary, sortActivity, truncateWords,
 } from '../src/ui-format';
 
 function stateWith(overrides: Partial<SessionState> = {}): SessionState {
@@ -120,6 +120,18 @@ describe('live zones', () => {
     const ledger = { ...createLedger([{ id: 'p1', text: 'hello', must: true }], 60), elapsedSec: 24 };
     const entry = convertEvent('20:06:32 · point said p1: hello', stateWith({ ledger }));
     expect(entry).toEqual({ time: '0:24', text: 'Point 1 said' });
+  });
+
+  it('sorts activity entries by timestamp, newest first', () => {
+    const sorted = sortActivity([
+      { time: '0:24', text: 'Point 1 said' },
+      { time: '0:10', text: 'Bridge written' },
+      { time: '1:02', text: 'Point 4 said' },
+      { time: '0:24', text: 'Bridge written again' },
+    ]);
+    expect(sorted.map((entry) => entry.text)).toEqual([
+      'Point 4 said', 'Point 1 said', 'Bridge written again', 'Bridge written',
+    ]);
   });
 
   it('writes dropped notes for each reason and only invites a retry while time remains', () => {
