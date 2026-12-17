@@ -76,6 +76,20 @@ Related timing constants are `OFF_SCRIPT_DELAY_MS = 3000` and
 **30 seconds** remaining (`src/ledger.ts`); the UI disables the button when a
 60-second cut would leave fewer than 30 seconds.
 
+### Dropped points and the shared projection
+
+Every second, `Session.tick` re-evaluates dropped optional points that the
+speaker has not passed (`src/projection.ts`). A dropped point is restored when
+the pending words plus that point fit in the remaining capacity with a
+**15%** margin (`RESTORE_MARGIN = 1.15`). Restoration is logged as
+`Point N restored: there is time`. A point restored within the last **10
+seconds** (`RESTORE_COOLDOWN_MS = 10000` in `src/session-base.ts`) is kept from
+being dropped again during that window. The header projection in
+`clockSummary` calls the same `projectionFor` calculation as the restore and
+schedule decisions, so the pace projection and the dropped-line decision
+cannot disagree. Catch-up drops and points the speaker has already passed are
+not restored.
+
 ## The verifier
 
 ### Bridge checks

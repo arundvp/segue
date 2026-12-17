@@ -81,6 +81,18 @@ export function markDropped(ledger: Ledger, id: string, reason?: DropReason): Le
   };
 }
 
+export function restorePoint(ledger: Ledger, id: string): Ledger {
+  if (!ledger.points.some((point) => point.id === id)) {
+    throw new Error(`Unknown point id: ${id}`);
+  }
+  return {
+    ...ledger,
+    points: ledger.points.map((point) =>
+      point.id === id ? { ...point, status: 'pending', dropReason: undefined } : point,
+    ),
+  };
+}
+
 export function setPointText(ledger: Ledger, id: string, text: string): Ledger {
   if (!ledger.points.some((point) => point.id === id)) throw new Error('Unknown point id: ' + id);
   return { ...ledger, points: ledger.points.map((point) => (point.id === id ? { ...point, text } : point)) };

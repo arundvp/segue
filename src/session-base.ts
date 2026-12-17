@@ -1,9 +1,9 @@
 import {
-  createLedger, markDropped, markSpoken, pendingPoints, setFrozenLines, setPace,
+  createLedger, markDropped, markSpoken, pendingPoints, restorePoint, setFrozenLines, setPace,
   type Ledger, type PointInput,
 } from './ledger.ts';
 import { buildScript, initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
-import type { BridgeOutcome } from './planner.ts';
+import { schedule, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
 import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts, matchingPoints, rewindAlign, type CatchUpFn } from './catchup.ts';
@@ -11,6 +11,7 @@ import { PaceTracker } from './pace.ts';
 import { runMustSayGuard } from './must-say-guard.ts';
 import { frozenTexts, sessionStateFor, type SessionState } from './view.ts';
 import { completeSession } from './session-completion.ts';
+import { projectionFor } from './projection.ts';
 
 export interface SessionDeps {
   now?: () => number;
@@ -30,6 +31,7 @@ const CATCH_UP_COOLDOWN_MS = 15000;
 const CATCH_UP_MIN_GAP_MS = 5000;
 const CATCH_UP_OVER_BUDGET = 0.1;
 const PACE_BUDGET_DROP = 0.15;
+const RESTORE_COOLDOWN_MS = 10000;
 
 export class SessionBase {
   protected ledger: Ledger;
@@ -62,6 +64,7 @@ export class SessionBase {
   protected catchUps = 0;
   protected catchUpBusy = false;
   protected events: string[] = [];
+  protected restoredAt = new Map<string, number>();
   protected deps: SessionDeps;
 
   constructor(points: PointInput[], targetSec: number, deps: SessionDeps = {}) {
@@ -143,6 +146,62 @@ export class SessionBase {
     return first >= 0 && this.align.position > first;
   }
 
+  protected isRestoreProtected(id: string): boolean {
+    const restoredAt = this.restoredAt.get(id);
+    return restoredAt !== undefined && this.nowMs() - restoredAt < RESTORE_COOLDOWN_MS;
+  }
+
+  protected schedulePlan(): Schedule {
+    const keepIds = new Set<string>();
+    for (const [id] of this.restoredAt) {
+      if (this.isRestoreProtected(id)) keepIds.add(id);
+    }
+    return schedule(this.ledger, keepIds);
+  }
+
+  protected restoreDroppedPoints(): void {
+    if (this.catchUpBusy) return;
+    const activeId = this.order[0] ?? pendingPoints(this.ledger)[0]?.id;
+    const projection = projectionFor(this.ledger, activeId);
+    if (projection.restoreIds.length === 0) return;
+    let next = this.ledger;
+    for (const id of projection.restoreIds) {
+      next = restorePoint(next, id);
+    }
+    const baseOrder = this.order.length
+      ? [...this.order]
+      : pendingPoints(next).map((point) => point.id).filter((id) => !projection.restoreIds.includes(id));
+    const order = [...baseOrder];
+    for (const id of projection.restoreIds) {
+      const pointIndex = next.points.findIndex((point) => point.id === id);
+      const insertAt = order.findIndex((existing) => {
+        const existingIndex = next.points.findIndex((point) => point.id === existing);
+        return existingIndex > pointIndex;
+      });
+      if (insertAt >= 0) order.splice(insertAt, 0, id);
+      else order.push(id);
+    }
+    const frozen = frozenTexts(order, next);
+    this.ledger = setFrozenLines(next, frozen);
+    this.order = order;
+    this.frozen = frozen;
+    const now = this.nowMs();
+    for (const id of projection.restoreIds) {
+      this.restoredAt.set(id, now);
+      const number = /(\d+)/.exec(id)?.[1] ?? id;
+      this.addEvent('Point ' + number + ' restored: there is time');
+    }
+    const snapshot = this.coverage.snapshot();
+    const matching = matchingPoints(this.ledger, this.originals);
+    this.script = buildScript(matching);
+    this.coverage = new Coverage(buildScript(matching, true));
+    this.coverage.restore(snapshot);
+    if (this.align.position > this.script.length) {
+      this.align = { ...this.align, position: this.script.length };
+    }
+    this.baseline = this.ledger;
+  }
+
   protected pendingSkipped(
     ids: string[],
     currentId: string | undefined,
@@ -169,7 +228,10 @@ export class SessionBase {
 
   protected protectMustSay(): void {
     if (!this.paceMeasured || this.catchUpBusy) return;
-    const result = runMustSayGuard({ ledger: this.ledger, order: this.order, frozen: this.frozen, started: (id) => this.pointStarted(id) });
+    const result = runMustSayGuard({
+      ledger: this.ledger, order: this.order, frozen: this.frozen,
+      started: (id) => this.pointStarted(id), keep: (id) => this.isRestoreProtected(id),
+    });
     if (result.drops.length === 0) return;
     const oldScript = this.script;
     const oldPosition = this.align.position;

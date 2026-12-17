@@ -1,6 +1,6 @@
 import { advanceClock, cutTarget as cutLedgerTarget, pendingPoints, setFrozenLines, setState, wordBudget } from './ledger.ts';
 import { alignWord, buildScript } from './aligner.ts';
-import { requestCatchUpCandidate, schedule, shouldRewrite } from './planner.ts';
+import { requestCatchUpCandidate, shouldRewrite } from './planner.ts';
 import type { CatchUpCandidate, CatchUpPoint } from './verifier.ts';
 import { Coverage } from './coverage.ts';
 import { canonicalizeWords } from './numbers.ts';
@@ -15,6 +15,7 @@ export class Session extends SessionBase {
   tick(seconds: number): void {
     this.ledger = advanceClock(this.ledger, seconds);
     this.measure();
+    this.restoreDroppedPoints();
     this.maybeCatchUp();
     this.maybeRewrite();
   }
@@ -112,7 +113,7 @@ export class Session extends SessionBase {
         this.deps.catchUpTimeoutMs ?? CATCH_UP_TIMEOUT_MS,
       );
       if (result.timedOut) {
-        this.apply(schedule(this.ledger));
+        this.apply(this.schedulePlan());
         this.addEvent('catch-up timed out, used plain plan');
         log(JSON.stringify({ message: 'catch-up timed out, used plain plan' }));
       } else if (result.ok) {
@@ -123,12 +124,12 @@ export class Session extends SessionBase {
         const label = result.repaired ? 'catch-up repaired' : 'catch-up applied';
         this.addEvent(catchUpAppliedEvent(request.mode, applied, this.caughtUpMs, this.model, label));
       } else {
-        this.apply(schedule(this.ledger));
+        this.apply(this.schedulePlan());
         this.keptReason = 'kept original (' + result.reason + ')';
         this.addEvent('catch-up ' + this.keptReason);
       }
     } catch (error) {
-      this.apply(schedule(this.ledger));
+      this.apply(this.schedulePlan());
       this.keptReason = 'kept original (' + (error instanceof Error ? error.message : String(error)) + ')';
       this.addEvent('catch-up ' + this.keptReason);
     } finally {
@@ -175,7 +176,7 @@ export class Session extends SessionBase {
     this.lastRewriteAt = now;
     const wasOff = this.ledger.state !== 'ON_SCRIPT';
     this.baseline = this.ledger;
-    this.apply(schedule(this.ledger));
+    this.apply(this.schedulePlan());
     if (wasOff) {
       void this.bridge();
     }

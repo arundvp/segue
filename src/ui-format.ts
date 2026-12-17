@@ -1,5 +1,6 @@
 import { countWords, type DropReason, type PointInput } from './ledger.ts';
 import type { SessionState } from './view.ts';
+import { projectedFinishSec, projectionFor } from './projection.ts';
 
 export interface ActivityEntry {
   time: string;
@@ -88,15 +89,18 @@ export function progressPercent(state: SessionState): number {
 export function clockSummary(state: SessionState, previousTargetSec?: number | null): string {
   const { elapsedSec, targetSec, paceWpm, points } = state.ledger;
   const remaining = Math.max(0, targetSec - elapsedSec);
-  const pendingWords = points.filter((point) => point.status === 'pending')
-    .reduce((total, point) => total + countWords(point.text), 0);
+  const pending = points.filter((point) => point.status === 'pending');
+  const active = state.frozen[0]
+    ? pending.find((point) => point.text === state.frozen[0] || state.originals.get(point.id) === state.frozen[0])
+    : undefined;
+  const projection = projectionFor(state.ledger, active?.id ?? pending[0]?.id);
   let status = 'right on pace';
   if (remaining <= 0) {
     status = 'time is up';
-  } else if (pendingWords === 0) {
+  } else if (projection.totalWords === 0) {
     status = 'all points covered';
   } else if (paceWpm > 0) {
-    const projected = elapsedSec + (pendingWords / paceWpm) * 60;
+    const projected = projectedFinishSec(state.ledger, projection.totalWords);
     const diff = Math.round(targetSec - projected);
     if (diff > 1) status = 'on pace to finish ' + diff + ' s early';
     else if (diff < -1) status = Math.abs(diff) + ' s behind';

@@ -19,6 +19,7 @@ export function runMustSayGuard(input: {
   order: string[];
   frozen: string[];
   started: (id: string) => boolean;
+  keep?: (id: string) => boolean;
 }): MustSayGuardResult {
   const { ledger } = input;
   const pending = pendingPoints(ledger);
@@ -36,6 +37,10 @@ export function runMustSayGuard(input: {
   for (const point of pending) {
     if (point.must) continue;
     const words = countWords(point.text);
+    if (input.keep?.(point.id)) {
+      leftover -= words;
+      continue;
+    }
     if (point.id === firstFrozen || input.started(point.id)) {
       leftover -= words;
       continue;

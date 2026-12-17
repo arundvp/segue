@@ -1,9 +1,10 @@
 import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
 import { checkBridge, MINIMUM_BUDGET, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
 import { apiFetch } from './api.ts';
+import { remainingCapacityWords } from './projection.ts';
 
-export function schedule(ledger: Ledger): Schedule {
-  const budget = wordBudget(ledger);
+export function schedule(ledger: Ledger, keepIds?: Set<string>): Schedule {
+  const budget = remainingCapacityWords(ledger);
   const pending = pendingPoints(ledger);
   const order = pending.map((point) => point.id);
   const byId = new Map(pending.map((point) => [point.id, point]));
@@ -11,7 +12,7 @@ export function schedule(ledger: Ledger): Schedule {
 
   for (let i = order.length - 1; i >= 0 && total > budget; i -= 1) {
     const point = byId.get(order[i]);
-    if (!point || point.must) {
+    if (!point || point.must || keepIds?.has(point.id)) {
       continue;
     }
     total -= countWords(point.text);

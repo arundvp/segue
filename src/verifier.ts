@@ -1,5 +1,6 @@
-import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
+import { countWords, pendingPoints, type Ledger } from './ledger.ts';
 import { repeatsPoint } from './view.ts';
+import { remainingCapacityWords } from './projection.ts';
 
 export interface Schedule { order: string[]; drops: string[]; }
 export type CheckName = 'budget' | 'must-say' | 'already-said' | 'duplicate' | 'drop' | 'bridge';
@@ -22,7 +23,7 @@ function wordsOf(schedule: Schedule, ledger: Ledger): number {
 }
 
 export function checkBudget(schedule: Schedule, ledger: Ledger): CheckResult {
-  return wordsOf(schedule, ledger) <= wordBudget(ledger) ? 'pass' : 'budget';
+  return wordsOf(schedule, ledger) <= remainingCapacityWords(ledger) ? 'pass' : 'budget';
 }
 
 export function checkMustSay(schedule: Schedule, ledger: Ledger): CheckResult {

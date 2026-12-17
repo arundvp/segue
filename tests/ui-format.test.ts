@@ -112,6 +112,8 @@ describe('live zones', () => {
       .toBe("Rewrite rejected: it lost the word 'not'");
     expect(plainActivity('bridge skipped: repeats the next point', state))
       .toBe('Bridge skipped: repeats the next point');
+    expect(plainActivity('Point 5 restored: there is time', state))
+      .toBe('Point 5 restored: there is time');
   });
 
   it('uses time into the talk for activity entries', () => {
