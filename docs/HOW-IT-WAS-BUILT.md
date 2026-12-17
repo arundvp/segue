@@ -34,7 +34,7 @@ fix was covered by a test or a browser check before the next one.
 
 ## Tests
 
-The current test run on **2026-12-16** passed **45 test files and 319 tests**
+The current test run on **2026-12-16** passed **46 test files and 331 tests**
 (`npm test`, which first runs the TypeScript check and Vite build).
 
 Coverage includes:
@@ -42,9 +42,9 @@ Coverage includes:
 - ledger, clock, word budget, point status and number canonicalisation;
 - fuzzy alignment, skip detection, content-word confirmation, coverage and
   final-sentence crediting;
-- planner, bridge prompt/checks, catch-up trigger, plain-plan drops and
-  per-line caps, partial-success application, failed-line repair, timeout
-  fallback, must-say guard and replay simulations;
+- planner, bridge prompt/checks and timing/cooldown/card lifecycle, catch-up
+  trigger, plain-plan drops and per-line caps, partial-success application,
+  failed-line repair, timeout fallback, must-say guard and replay simulations;
 - Chrome microphone state machine, restart/watchdog behavior, WebSocket
   streaming, WAV encoding and final transcript handling;
 - Express routes, access-code enforcement, in-memory rate and daily limits,

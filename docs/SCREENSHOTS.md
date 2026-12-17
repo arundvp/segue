@@ -22,9 +22,9 @@ The speaker reads point 1 on script; Segue marks it said, shows point 2 as Now a
 
 ## 04-off-script-bridge.png
 
-![The speaker drifts off script; after three seconds Segue shows a bridge sentence back to point 2. (recorded response)](screenshots/04-off-script-bridge.png)
+![The speaker drifts off script; 1.5 seconds after the fourth non-common miss Segue shows a bridge sentence back to point 2. (recorded response)](screenshots/04-off-script-bridge.png)
 
-The speaker drifts off script; after three seconds Segue shows a bridge sentence back to point 2. (recorded response)
+The speaker drifts off script; 1.5 seconds after the fourth non-common miss Segue shows a bridge sentence back to point 2. (recorded response)
 
 ## 05-catch-up-shortened.png
 

@@ -2,7 +2,7 @@ import type { Point } from './ledger.ts';
 import { canonicalizeWords, numberKey } from './numbers.ts';
 
 export const WINDOW = 40;
-export const UNMATCHED_LIMIT = 6;
+export const UNMATCHED_LIMIT = 4;
 export const CONFIRMATIONS = 2;
 export const CONFIRMATION_WINDOW = 3;
 
@@ -113,18 +113,24 @@ export function alignWord(
 ): AlignOutcome {
   const word = normalize(incoming);
   if (!word) {
-    return { state, event: 'ON_SCRIPT', position: state.position, skipped: [], missed: [] };
+    return {
+      state,
+      event: state.unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT',
+      position: state.position,
+      skipped: [],
+      missed: [],
+    };
   }
+  const common = isCommon(word);
+  const offEvent = (unmatched: number): AlignEvent => (unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT');
 
   const windowEnd = Math.min(script.length, state.position + WINDOW);
   const here = script[state.position]?.pointId;
   const allowed = (i: number): boolean => !STOPWORDS.has(word) || script[i].pointId === here;
   let found = -1;
-  let exact = false;
   for (let i = state.position; i < windowEnd; i += 1) {
     if (allowed(i) && normalize(script[i].word) === word) {
       found = i;
-      exact = true;
       break;
     }
   }
@@ -138,11 +144,11 @@ export function alignWord(
   }
 
   if (found === -1) {
-    const unmatched = state.unmatched + 1;
+    const unmatched = common ? state.unmatched : state.unmatched + 1;
     const recent = [...state.recent, null].slice(-CONFIRMATION_WINDOW);
     return {
       state: { position: state.position, unmatched, recent, matched: state.matched },
-      event: unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT',
+      event: offEvent(unmatched),
       position: state.position,
       skipped: [],
       missed: [],
@@ -156,10 +162,10 @@ export function alignWord(
   const hasContent = lastTwo.some((index) => !isCommon(script[index].word));
   const inOrder = lastTwo.length === CONFIRMATIONS && lastTwo[1] === lastTwo[0] + 1 && hasContent;
   if (!inOrder) {
-    const unmatched = exact ? 0 : state.unmatched + 1;
+    const unmatched = common ? state.unmatched : 0;
     return {
       state: { position: state.position, unmatched, recent, matched },
-      event: unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT',
+      event: offEvent(unmatched),
       position: state.position,
       skipped: [],
       missed: [],

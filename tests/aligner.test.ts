@@ -104,7 +104,7 @@ describe('on-script matching', () => {
 });
 
 describe('off-script detection', () => {
-  it('reports ON_SCRIPT for the first five misses', () => {
+  it('reports ON_SCRIPT for the first misses before the limit', () => {
     const s = script();
     for (let i = 1; i < UNMATCHED_LIMIT; i++) {
       const { last } = speak(initialAlignState(), ['zz' + i], s);
@@ -112,11 +112,12 @@ describe('off-script detection', () => {
     }
   });
 
-  it('reports OFF_SCRIPT on the sixth miss in a row', () => {
+  it('reports OFF_SCRIPT on the fourth non-common miss in a row', () => {
     const s = script();
     const misses = Array.from({ length: UNMATCHED_LIMIT }, (_, i) => 'zz' + i);
     const { last } = speak(initialAlignState(), misses, s);
     expect(last.event).toBe('OFF_SCRIPT');
+    expect(UNMATCHED_LIMIT).toBe(4);
   });
 
   it('resets the run when a script word arrives', () => {
@@ -129,6 +130,24 @@ describe('off-script detection', () => {
     const six = Array.from({ length: UNMATCHED_LIMIT }, (_, i) => 'yy' + i);
     const again = speak(hit.state, six, s);
     expect(again.last.event).toBe('OFF_SCRIPT');
+  });
+
+  it('common words neither count nor reset the non-common miss run', () => {
+    const s = one('alpha the beta gamma');
+    let state = initialAlignState();
+    for (const word of ['zz1', 'zz2', 'zz3']) {
+      state = alignWord(state, word, s).state;
+    }
+    expect(state.unmatched).toBe(3);
+    const common = alignWord(state, 'the', s);
+    expect(common.event).toBe('ON_SCRIPT');
+    expect(common.state.unmatched).toBe(3);
+    const off = alignWord(common.state, 'zz4', s);
+    expect(off.event).toBe('OFF_SCRIPT');
+    expect(off.state.unmatched).toBe(4);
+    const stillOff = alignWord(off.state, 'the', s);
+    expect(stillOff.event).toBe('OFF_SCRIPT');
+    expect(stillOff.state.unmatched).toBe(4);
   });
 });
 

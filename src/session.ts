@@ -1,5 +1,5 @@
-import { advanceClock, cutTarget as cutLedgerTarget, pendingPoints, setFrozenLines, setState, wordBudget } from './ledger.ts';
-import { alignWord, buildScript } from './aligner.ts';
+import { advanceClock, countWords, cutTarget as cutLedgerTarget, pendingPoints, setFrozenLines, setState, wordBudget } from './ledger.ts';
+import { alignWord, buildScript, isCommon, normalize } from './aligner.ts';
 import { requestCatchUpCandidate, shouldRewrite } from './planner.ts';
 import type { CatchUpCandidate, CatchUpPoint } from './verifier.ts';
 import { Coverage } from './coverage.ts';
@@ -10,6 +10,10 @@ import { SessionBase } from './session-base.ts';
 export type { SessionDeps } from './session-base.ts';
 const MIN_WORDS_FOR_DRIFT = 20;
 const OFF_SCRIPT_DELAY_MS = 3000;
+const BRIDGE_DELAY_MS = 1500;
+const BRIDGE_COOLDOWN_MS = 10000;
+const BRIDGE_VISIBLE_MS = 12000;
+const BRIDGE_RETURN_WORDS = 3;
 const COOLDOWN_MS = 10000;
 export class Session extends SessionBase {
   tick(seconds: number): void {
@@ -19,6 +23,7 @@ export class Session extends SessionBase {
     this.restoreDroppedPoints();
     this.maybeCatchUp();
     this.maybeRewrite();
+    this.maybeBridge();
   }
 
   cutTarget(seconds: number): void {
@@ -61,13 +66,47 @@ export class Session extends SessionBase {
         this.ledger = setState(this.ledger, 'ON_SCRIPT');
       }
       if (this.ledger.state !== stateBefore) {
-        this.offSince = this.ledger.state !== 'ON_SCRIPT' ? (this.offSince ?? this.nowMs()) : null;
+        if (this.ledger.state === 'ON_SCRIPT') {
+          this.offSince = null;
+          this.offScriptFinalized = [];
+          this.lastFinalized = null;
+          this.replannedOff = false;
+        } else if (this.ledger.state === 'OFF_SCRIPT' && stateBefore !== 'OFF_SCRIPT') {
+          this.offSince = this.nowMs();
+          this.offSinceElapsedSec = this.ledger.elapsedSec;
+          this.replannedOff = false;
+          this.offScriptFinalized = [];
+          const last = this.lastFinalized;
+          if (last) {
+            const heard = new Set(canonical.map(normalize).filter(Boolean));
+            const overlap = last.parts.some((part) =>
+              part.split(/\s+/).some((word) => {
+                const normalized = normalize(word);
+                return normalized !== '' && !isCommon(normalized) && heard.has(normalized);
+              }),
+            );
+            const recent = last.elapsedSec === this.ledger.elapsedSec || this.nowMs() - last.now <= 1000;
+            const scriptWords = new Set(this.script.map((entry) => normalize(entry.word)));
+            const finalized = last.parts.flatMap((part) => part.split(/\s+/).map(normalize).filter(Boolean));
+            const content = finalized.filter((word) => !isCommon(word));
+            const inScript = content.filter((word) => scriptWords.has(word)).length;
+            const likelyTangent = content.length > 0 && inScript / content.length < 0.5;
+            if ((recent && overlap) || likelyTangent) {
+              this.offScriptFinalized = [...last.parts].slice(-3);
+            }
+          }
+        } else if (stateBefore === 'ON_SCRIPT' || this.offSince === null) {
+          this.offSince = this.nowMs();
+          this.offSinceElapsedSec = this.ledger.elapsedSec;
+          this.replannedOff = false;
+        }
       }
     }
     this.markCompleted();
     this.measure();
     this.maybeCatchUp();
     this.maybeRewrite();
+    this.maybeBridge();
   }
 
   addFinalSentence(text: string): void {
@@ -78,6 +117,10 @@ export class Session extends SessionBase {
     this.confirmedTarget = undefined;
     this.lastHeardSec = this.ledger.elapsedSec;
     this.finalSpoken = [...this.finalSpoken, ...parts].slice(-3);
+    this.lastFinalized = { parts, elapsedSec: this.ledger.elapsedSec, now: this.nowMs() };
+    if (this.ledger.state === 'OFF_SCRIPT') {
+      this.offScriptFinalized = [...this.offScriptFinalized, ...parts].slice(-3);
+    }
     const pointId = this.trackerPointId();
     for (const part of parts) {
       this.transcript = [...this.transcript, part];
@@ -86,6 +129,7 @@ export class Session extends SessionBase {
       }
     }
     this.markCompleted();
+    this.maybeBridge();
   }
   private maybeCatchUp(): void {
     if (this.catchUpBusy || !this.catchUpDue()) {
@@ -144,8 +188,8 @@ export class Session extends SessionBase {
       this.keptReason = 'kept original (' + (error instanceof Error ? error.message : String(error)) + ')';
       this.addEvent('catch-up ' + this.keptReason);
     } finally {
-      this.rewriting = false;
       this.catchUpBusy = false;
+      this.rewriting = this.bridgeBusy;
     }
   }
 
@@ -186,37 +230,102 @@ export class Session extends SessionBase {
     const now = this.nowMs();
     const delay = this.deps.offScriptDelayMs ?? OFF_SCRIPT_DELAY_MS;
     const cooldown = this.deps.cooldownMs ?? COOLDOWN_MS;
-    const sustained = this.offSince !== null && now - this.offSince >= delay;
+    const sustained = this.offSince !== null && !this.replannedOff && now - this.offSince >= delay;
     const drift = this.spokenWords >= MIN_WORDS_FOR_DRIFT && shouldRewrite(this.baseline, this.ledger);
     if ((!sustained && !drift) || now - this.lastRewriteAt < cooldown) {
       return;
     }
-    this.offSince = null;
+    this.replannedOff = this.offSince !== null;
     this.lastRewriteAt = now;
-    const wasOff = this.ledger.state !== 'ON_SCRIPT';
     this.baseline = this.ledger;
     this.apply(this.schedulePlan());
-    if (wasOff) {
-      void this.bridge();
-    }
   }
 
-  private async bridge(): Promise<void> {
+  private maybeBridge(): void {
+    const now = this.nowMs();
+    this.updateBridgeCard(now);
+    if (this.bridgeBusy) {
+      if (this.ledger.state !== 'OFF_SCRIPT') this.cancelBridgeRequest();
+      return;
+    }
+    if (this.bridgeText !== '') return;
+    if (this.ledger.state !== 'OFF_SCRIPT' || this.offSince === null) return;
+    if (this.offScriptFinalized.length === 0) return;
+    const delay = this.deps.bridgeDelayMs ?? this.deps.offScriptDelayMs ?? BRIDGE_DELAY_MS;
+    const waitedMs = now - this.offSince;
+    const waitedElapsedMs = (this.ledger.elapsedSec - this.offSinceElapsedSec) * 1000;
+    if (Math.max(waitedMs, waitedElapsedMs) < delay) return;
+    const cooldown = this.deps.bridgeCooldownMs ?? BRIDGE_COOLDOWN_MS;
+    const sinceMs = now - this.lastBridgeAt;
+    const sinceElapsedMs = (this.ledger.elapsedSec - this.lastBridgeElapsedSec) * 1000;
+    if (Math.max(sinceMs, sinceElapsedMs) < cooldown) return;
+    const nextId = this.nextPendingPointId();
+    if (!nextId) return;
+    const next = this.ledger.points.find((point) => point.id === nextId);
+    if (!next || countWords(next.text) < 5) return;
+    this.lastBridgeAt = now;
+    this.lastBridgeElapsedSec = this.ledger.elapsedSec;
+    void this.requestBridge(nextId);
+  }
+
+  private updateBridgeCard(now: number): void {
+    if (this.bridgeText === '') return;
+    const returned = this.bridgeTargetId !== undefined &&
+      this.matchedWordsInPoint(this.bridgeTargetId) - this.bridgeMatchedBase >= BRIDGE_RETURN_WORDS;
+    const expiredMs = this.bridgeShownAt !== null && now - this.bridgeShownAt >= BRIDGE_VISIBLE_MS;
+    const expiredSec = this.bridgeShownElapsedSec !== null &&
+      this.ledger.elapsedSec - this.bridgeShownElapsedSec >= BRIDGE_VISIBLE_MS / 1000;
+    if (returned || expiredMs || expiredSec) this.clearBridgeCard();
+  }
+
+  private cancelBridgeRequest(): void {
+    if (!this.bridgeBusy) return;
+    this.bridgeToken += 1;
+    this.bridgeBusy = false;
+    this.rewriting = this.catchUpBusy;
+    this.addEvent('Bridge not needed: you came back');
+  }
+
+  private async requestBridge(nextId: string): Promise<void> {
+    this.bridgeBusy = true;
     this.rewriting = true;
     this.error = '';
-    const result = await runBridge({
-      ledger: this.ledger,
-      order: this.order,
-      finalSpoken: this.finalSpoken,
-      bridgeFn: this.deps.bridgeFn,
-      nowMs: () => this.nowMs(),
-    });
-    this.rewriting = false;
+    const token = ++this.bridgeToken;
+    const matchedAtRequest = this.matchedWordsInPoint(nextId);
+    let result: Awaited<ReturnType<typeof runBridge>>;
+    try {
+      result = await runBridge({
+        ledger: this.ledger,
+        order: [nextId, ...this.order.filter((id) => id !== nextId)],
+        finalSpoken: [...this.offScriptFinalized],
+        bridgeFn: this.deps.bridgeFn,
+        nowMs: () => this.nowMs(),
+      });
+    } finally {
+      if (token === this.bridgeToken) {
+        this.bridgeBusy = false;
+        this.rewriting = this.catchUpBusy;
+      }
+    }
+    if (token !== this.bridgeToken) return;
+    const returned = this.ledger.state !== 'OFF_SCRIPT' ||
+      this.matchedWordsInPoint(nextId) - matchedAtRequest >= BRIDGE_RETURN_WORDS;
+    if (returned) {
+      this.addEvent('Bridge not needed: you came back');
+      return;
+    }
     if (!result) return;
-    this.bridgeText = result.bridgeText;
     this.model = result.model;
     this.rewriteMs = result.rewriteMs;
-    if (result.shown) this.addEvent('bridge shown: ' + result.bridgeText);
-    else this.addEvent('bridge skipped: ' + (result.error || 'it did not pass the check'));
+    if (!result.shown) {
+      this.addEvent('bridge skipped: ' + (result.error || 'it did not pass the check'));
+      return;
+    }
+    this.bridgeText = result.bridgeText;
+    this.bridgeTargetId = result.nextPointId;
+    this.bridgeShownAt = this.nowMs();
+    this.bridgeShownElapsedSec = this.ledger.elapsedSec;
+    this.bridgeMatchedBase = this.matchedWordsInPoint(result.nextPointId);
+    this.addEvent('bridge shown: ' + result.bridgeText);
   }
 }

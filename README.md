@@ -100,7 +100,9 @@ reaches zero.
   canonicalised before comparison. Coverage counts words only while the
   tracker is inside that point; a point is credited at 70% and finished on two
   of its last three words, two non-common words of the next point, or 1.5 s of
-  silence after credit.
+  silence after credit. Going off script takes four non-common words in a row
+  that match nothing in the window; common words neither count nor reset that
+  run.
 - **Scheduler and catch-up** (`src/planner.ts`, `src/catchup*.ts`): plain code
   keeps script order and drops optional points from the end until the planned
   words fit. When the speaker is behind, plain code first applies that plan
@@ -110,12 +112,16 @@ reaches zero.
   failed lines only. If the accepted set is still over budget, optional lines
   are dropped from the end. A 4-second timeout falls back to the plain-code
   schedule.
-- **Bridge** (`src/planner.ts` + `server/`): after three seconds off script, the
-  model writes one sentence of at most 22 words connecting the last spoken line
-  to the next point. The verifier rejects too-long sentences, trailing dashes,
-  new numbers or names, and sentences that repeat the next point; rejected
-  bridges are logged in Activity, not shown as a banner. Time to first token
-  and total time are logged for every call.
+- **Bridge** (`src/planner.ts` + `server/`): 1.5 s after going off script, once
+  a finalized tangent sentence exists, the model writes one sentence of at
+  most 22 words connecting the tangent to the next point. Bridge requests have
+  their own 10-second cooldown and are not blocked by a re-plan or catch-up.
+  The card stays until three words of the next line are said or 12 s pass, and
+  a bridge that arrives after the speaker returns is discarded. The verifier
+  rejects too-long sentences, trailing dashes, new numbers or names, and
+  sentences that repeat the next point; rejected bridges are logged in
+  Activity, not shown as a banner. Time to first token and total time are
+  logged for every call.
 
 ## Benchmark results
 

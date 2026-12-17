@@ -27,6 +27,7 @@ describe('session events', () => {
     });
     session.hear(['alpha', 'beta']);
     session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
+    session.addFinalSentence('The tangent went off topic.');
     await flush();
     expect(session.state.events.length).toBeGreaterThanOrEqual(2);
     expect(session.state.events[0]).toMatch(/^\d\d:\d\d:\d\d · bridge shown: So the detour/);

@@ -299,7 +299,7 @@ async function main() {
       }
     }
     await screenshot(page, '04-off-script-bridge.png');
-    caption('04-off-script-bridge.png', 'The speaker drifts off script; after three seconds Segue shows a bridge sentence back to point 2.', true);
+    caption('04-off-script-bridge.png', 'The speaker drifts off script; 1.5 seconds after the fourth non-common miss Segue shows a bridge sentence back to point 2.', true);
 
     // 05 catch-up with a shortened line
     recordedMode = 'catchup-ok';

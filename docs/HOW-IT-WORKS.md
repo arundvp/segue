@@ -37,8 +37,10 @@ The aligner looks ahead up to `WINDOW = 40` script words. Position advances
 only when `CONFIRMATIONS = 2` of the last `CONFIRMATION_WINDOW = 3` heard
 words match consecutive script words in order, and at least one of those two
 is a non-common word. Common words alone can never confirm progress across a
-point boundary. `UNMATCHED_LIMIT = 6` unmatched words put the session into
-`OFF_SCRIPT`. When two confirming words land in a later point, the event is
+point boundary. Off-script detection counts non-common words only:
+`UNMATCHED_LIMIT = 4` non-common words in a row that match nothing in the
+window put the session into `OFF_SCRIPT`. Common words neither count nor
+reset that run. When two confirming words land in a later point, the event is
 `SKIPPED`; `followSpeaker` moves that later point to `Now` and drops the
 skipped optional point so the screen follows the speaker. Moving from one
 point to the next in order is not a skip; Activity logs a skip only when a
@@ -75,14 +77,29 @@ point the speaker has started are never dropped; an unstarted optional point in
 the second Frozen slot can be dropped. Each drop is logged as
 `dropped pX to protect pY`.
 
-Related timing constants are `OFF_SCRIPT_DELAY_MS = 3000` and
-`COOLDOWN_MS = 10000` in `src/session.ts`, `MIN_WORDS_FOR_DRIFT = 20`,
+Related timing constants are `OFF_SCRIPT_DELAY_MS = 3000` for re-planning,
+`COOLDOWN_MS = 10000`, `BRIDGE_DELAY_MS = 1500`,
+`BRIDGE_COOLDOWN_MS = 10000`, `BRIDGE_VISIBLE_MS = 12000` and
+`BRIDGE_RETURN_WORDS = 3` in `src/session.ts`, `MIN_WORDS_FOR_DRIFT = 20`,
 `CATCH_UP_COOLDOWN_MS = 15000`, `CATCH_UP_MIN_GAP_MS = 5000`,
 `CATCH_UP_OVER_BUDGET = 0.1` and `PACE_BUDGET_DROP = 0.15` in
 `src/session-base.ts`, and `CATCH_UP_TIMEOUT_MS = 4000` in
 `src/catchup-run.ts`. The Cut 60 seconds action never leaves fewer than
 **30 seconds** remaining (`src/ledger.ts`); the UI disables the button when a
 60-second cut would leave fewer than 30 seconds.
+
+### Bridge timing
+
+The bridge runs on its own clock, separate from re-planning and catch-up. It
+is requested **1.5 seconds** after the session enters `OFF_SCRIPT`, provided
+at least one finalized sentence from the tangent exists; if the delay has
+already passed when the first finalized tangent sentence arrives, the request
+starts immediately. Bridge requests have their own **10-second** cooldown and
+are not blocked by a re-plan or an in-flight catch-up. The bridge card stays
+visible until the speaker has matched **3 words** of the next line or for
+**12 seconds**, whichever comes first. If the speaker comes back before the
+bridge response arrives, the late response is discarded and Activity logs
+`Bridge not needed: you came back`.
 
 ### Dropped points and the shared projection
 

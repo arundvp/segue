@@ -80,7 +80,7 @@ describe('skip detection', () => {
     expect(state.position).toBe(0);
   });
 
-  it('does not treat a common word in a later point as a skip', () => {
+  it('does not treat a common word in a later point as a skip or an unmatched miss', () => {
     const s = buildScript(
       createLedger(
         [
@@ -93,7 +93,7 @@ describe('skip detection', () => {
     const last = alignWord(initialAlignState(), 'the', s);
     expect(last.event).toBe('ON_SCRIPT');
     expect(last.state.position).toBe(0);
-    expect(last.state.unmatched).toBe(1);
+    expect(last.state.unmatched).toBe(0);
   });
 
   it('still matches a common word inside the current point', () => {

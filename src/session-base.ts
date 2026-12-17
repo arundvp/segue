@@ -16,6 +16,8 @@ import { projectionFor } from './projection.ts';
 export interface SessionDeps {
   now?: () => number;
   offScriptDelayMs?: number;
+  bridgeDelayMs?: number;
+  bridgeCooldownMs?: number;
   cooldownMs?: number;
   log?: (line: string) => void;
   paceMeasured?: boolean;
@@ -42,6 +44,8 @@ export class SessionBase {
   protected buffer: string[] = [];
   protected transcript: string[] = [];
   protected finalSpoken: string[] = [];
+  protected offScriptFinalized: string[] = [];
+  protected lastFinalized: { parts: string[]; elapsedSec: number; now: number } | null = null;
   protected order: string[] = [];
   protected frozen: string[] = [];
   protected missedIds: string[] = [];
@@ -56,7 +60,17 @@ export class SessionBase {
   protected caughtUpMs: number | null = null;
   protected spokenWords = 0;
   protected offSince: number | null = null;
+  protected offSinceElapsedSec = 0;
+  protected replannedOff = false;
   protected lastRewriteAt = Number.NEGATIVE_INFINITY;
+  protected lastBridgeAt = Number.NEGATIVE_INFINITY;
+  protected lastBridgeElapsedSec = Number.NEGATIVE_INFINITY;
+  protected bridgeShownAt: number | null = null;
+  protected bridgeShownElapsedSec: number | null = null;
+  protected bridgeTargetId: string | undefined;
+  protected bridgeMatchedBase = 0;
+  protected bridgeBusy = false;
+  protected bridgeToken = 0;
   protected lastCatchUpAt = Number.NEGATIVE_INFINITY;
   protected lastCatchUpBudget: number | null = null;
   protected paceMeasured = false;
@@ -122,7 +136,7 @@ export class SessionBase {
       this.addEvent(event);
     }
     if (pendingPoints(this.ledger).length === 0) {
-      this.bridgeText = '';
+      this.clearBridgeCard();
     }
     this.missedIds = this.missedIds.filter((id) =>
       this.ledger.points.some((point) => point.id === id && point.must && !point.credited),
@@ -140,6 +154,25 @@ export class SessionBase {
 
   protected trackerPointId(): string | undefined {
     return this.script[this.align.position]?.pointId ?? this.script[this.align.position - 1]?.pointId;
+  }
+
+  protected nextPendingPointId(): string | undefined {
+    const pending = new Set(pendingPoints(this.ledger).map((point) => point.id));
+    const ordered = this.order.find((id) => pending.has(id));
+    if (ordered) return ordered;
+    return pendingPoints(this.ledger)[0]?.id;
+  }
+
+  protected matchedWordsInPoint(id: string): number {
+    return this.align.matched.filter((index) => this.script[index]?.pointId === id).length;
+  }
+
+  protected clearBridgeCard(): void {
+    this.bridgeText = '';
+    this.bridgeShownAt = null;
+    this.bridgeShownElapsedSec = null;
+    this.bridgeTargetId = undefined;
+    this.bridgeMatchedBase = 0;
   }
 
   protected confirmedTargetFromAlignment(positionBefore: number): string | undefined {
@@ -311,7 +344,6 @@ export class SessionBase {
       this.ledger = markDropped(this.ledger, id, 'time');
     }
     this.order = schedule.order;
-    this.bridgeText = '';
     this.frozen = frozenTexts(this.order, this.ledger);
     this.ledger = setFrozenLines(this.ledger, this.frozen);
     if (schedule.drops.length > 0) {

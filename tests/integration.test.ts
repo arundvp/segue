@@ -76,6 +76,7 @@ describe('full session over every fixture and variant', () => {
 
   it('tangent asks for a bridge and shows it', async () => {
     const { session } = await run('talk-1', 'tangent');
+    session.addFinalSentence('We once tried a completely different tool for this and it went badly.');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.state.bridge).toContain('detour');
     expect(checkBridge(session.state.bridge, session.state.ledger, session.state.ledger.spoken)).toBe('pass');
