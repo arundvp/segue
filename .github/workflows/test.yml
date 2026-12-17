@@ -12,5 +12,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: Production build from clean checkout
+        run: npm ci --include=dev && npm run build
+        env:
+          NODE_ENV: production
       - run: npm test
