@@ -37,6 +37,7 @@ export class Session extends SessionBase {
       this.coverage.observe(word);
       if (heard.event === 'SKIPPED') {
         this.recordSkipped(heard.skipped);
+        this.followSpeaker(heard.skipped);
       }
       if (heard.event !== 'ON_SCRIPT') {
         this.ledger = setState(this.ledger, heard.event);
@@ -186,7 +187,7 @@ export class Session extends SessionBase {
     this.bridgeText = result.bridgeText;
     this.model = result.model;
     this.rewriteMs = result.rewriteMs;
-    this.error = result.error;
     if (result.shown) this.addEvent('bridge shown: ' + result.bridgeText);
+    else this.addEvent('bridge skipped: ' + (result.error || 'it did not pass the check'));
   }
 }

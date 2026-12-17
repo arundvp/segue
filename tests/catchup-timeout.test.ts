@@ -32,6 +32,7 @@ describe('catch-up timeout', () => {
     expect(session.state.events[0]).toContain('catch-up timed out, used plain plan');
     expect(session.state.planned).toEqual([{ id: 'p3', text: P3_ORIGINAL }]);
     expect(session.state.ledger.points[3].status).toBe('dropped');
+    expect(session.state.ledger.points[3].dropReason).toBe('time');
     resolveLate({
       candidate: { lines: [{ id: 'p3', text: LATE_LINE }], drops: [] },
       model: 'late-model', ttftMs: 1, totalMs: 2, outputTokens: 10,

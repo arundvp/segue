@@ -59,6 +59,8 @@
       .mic-status { color: var(--secondary); font-size: 14px; }
       .btn { min-height: 44px; border-radius: 999px; border: 1px solid var(--outline); background: transparent; color: var(--text); padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 600; text-decoration: none; }
       .btn:hover { border-color: var(--secondary); }
+      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .btn:disabled:hover { border-color: var(--outline); }
       .btn-primary { background: var(--accent); border-color: var(--accent); color: #14110b; }
       .btn-primary:hover { background: #ffc65c; border-color: #ffc65c; }
       .btn-lg { min-height: 56px; width: 100%; font-size: 16px; }
@@ -71,7 +73,10 @@
       .access-card .help { margin-bottom: 18px; }
       .access-input { width: 100%; min-height: 44px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); padding: 0 18px; font-size: 16px; margin-bottom: 12px; }
       .access-error { margin: 0 0 12px; }
-      .live-top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; padding: 14px 28px; background: var(--rail); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+      body.live-active { overflow: hidden; }
+      body.live-active #error { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 20; margin: 0; max-width: min(760px, calc(100vw - 32px)); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+      #live-screen:not([hidden]) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+      .live-top { position: sticky; top: 0; z-index: 10; flex: 0 0 auto; display: flex; align-items: center; gap: 24px; padding: 14px 28px; background: var(--rail); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
       .clock-block { display: flex; flex-direction: column; gap: 6px; min-width: 240px; }
       .clock-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
       .clock { font-size: 40px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--current); letter-spacing: -0.02em; }
@@ -81,8 +86,12 @@
       .pill { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--bg); color: var(--secondary); font-size: 13px; white-space: nowrap; }
       .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(143, 211, 176, 0.18); }
       .top-actions { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; }
-      .live-grid { max-width: 1560px; margin: 0 auto; padding: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
-      .stage-column { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+      .finished-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+      .finished-summary { color: var(--secondary); font-size: 14px; }
+      .live-grid { flex: 1 1 auto; width: 100%; max-width: 1560px; min-height: 0; margin: 0 auto; padding: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: stretch; overflow: hidden; }
+      .stage-column { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 22px; overflow: hidden; }
+      .stage-column > * { flex: 0 0 auto; }
+      .coming-block { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
       .last-spoken { min-height: 30px; color: var(--muted); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 20px; line-height: 1.4; }
       .bridge-card { background: var(--rail); border: 1px solid var(--accent); border-radius: 18px; padding: 18px 22px; }
       .bridge-card .section-label { color: var(--accent); }
@@ -90,7 +99,7 @@
       .stage-block { padding-top: 2px; }
       .now-line { color: var(--current); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 46px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
       .next-line { color: var(--secondary); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 32px; line-height: 1.28; }
-      .coming-list { display: flex; flex-direction: column; }
+      .coming-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-right: 4px; }
       .coming-item { padding: 10px 0; border-top: 1px solid var(--border); color: var(--secondary); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 22px; line-height: 1.35; }
       .coming-item:first-child { border-top: 0; }
       .coming-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
@@ -100,7 +109,7 @@
       .dropped-text { text-decoration: line-through; color: var(--spoken); }
       .dropped-note { display: block; margin-top: 4px; color: var(--muted); font: 400 13px 'Inter', system-ui, sans-serif; text-decoration: none; }
       .empty-note { color: var(--muted); font-size: 14px; margin: 0; }
-      .live-rail { display: flex; flex-direction: column; gap: 0; }
+      .live-rail { display: flex; flex-direction: column; gap: 0; min-height: 0; overflow-y: auto; padding-right: 4px; }
       .rail-card { margin-bottom: 18px; }
       .must-list, .activity-list { display: flex; flex-direction: column; }
       .must-item { display: flex; gap: 10px; padding: 11px 0; border-top: 1px solid var(--border); }
@@ -120,10 +129,17 @@
       .heard-now { color: var(--muted); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 16px; min-height: 24px; }
       .pill[data-state='error'] .pill-dot { background: #FF9B8A; box-shadow: 0 0 0 3px rgba(255, 155, 138, 0.18); }
       .pill[data-state='reconnecting'] .pill-dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(242, 181, 68, 0.18); }
-      .pill[data-state='stopped'] .pill-dot { background: var(--muted); box-shadow: none; }
+      .pill[data-state='finished'] .pill-dot { background: var(--green); box-shadow: 0 0 0 3px rgba(143, 211, 176, 0.18); }
       @media (max-width: 1150px) {
-        .setup-grid, .live-grid { grid-template-columns: 1fr; }
-        .setup-rail, .live-rail { max-width: none; }
+        .setup-grid { grid-template-columns: 1fr; }
+        .setup-rail { max-width: none; }
+      }
+      @media (max-width: 980px) {
+        .live-grid { grid-template-columns: 1fr; overflow-y: auto; align-content: start; }
+        .live-rail { max-width: none; overflow-y: visible; }
+        .stage-column { overflow: visible; }
+        .coming-block { flex: none; }
+        .coming-list { max-height: 260px; }
       }
       @media (max-width: 720px) {
         .site-head { align-items: flex-start; flex-direction: column; }
@@ -203,7 +219,7 @@
           <div class="progress"><div id="clock-progress-bar" class="progress-bar"></div></div>
         </div>
         <div id="listen-pill" class="pill"><span class="pill-dot"></span><span id="listen-text">Listening</span></div>
-        <div class="top-actions">
+        <div id="top-actions" class="top-actions">
           <button id="cut" class="btn" type="button">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14M13 6l-6 6 6 6"/></svg>
             Cut 60 seconds
@@ -211,6 +227,17 @@
           <button id="stop" class="btn" type="button">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
             Stop
+          </button>
+        </div>
+        <div id="finished-actions" class="finished-actions" hidden>
+          <span id="finished-summary" class="finished-summary"></span>
+          <button id="run-again" class="btn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+            Run again
+          </button>
+          <button id="edit-script" class="btn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="m13.5 6.5 3 3"/></svg>
+            Edit script
           </button>
         </div>
       </header>
@@ -229,7 +256,7 @@
             <div class="section-label">Next · locked</div>
             <div id="next-line" class="next-line"></div>
           </section>
-          <section class="stage-block">
+          <section class="stage-block coming-block">
             <div class="section-label">Coming up</div>
             <div id="coming-list" class="coming-list"></div>
           </section>

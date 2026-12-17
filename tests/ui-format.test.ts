@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createLedger, markDropped, setPointText } from '../src/ledger';
 import { chipsFor, plannedForDisplay, type SessionState } from '../src/view';
 import {
-  clockSummary, comingUp, listeningPill, mustSayItems, plainActivity, setupSummary,
+  allPointsCovered, clockSummary, comingUp, convertEvent, dropNote, finishedSummary,
+  listeningPill, mustSayItems, plainActivity, setupSummary,
 } from '../src/ui-format';
 
 function stateWith(overrides: Partial<SessionState> = {}): SessionState {
@@ -40,6 +41,7 @@ describe('setup and clock wording', () => {
   it('describes the clock against the projected finish', () => {
     const ledger = { ...createLedger([{ id: 'p1', text: 'word '.repeat(75).trim(), must: true }], 60), elapsedSec: 20, paceWpm: 150 };
     expect(clockSummary(stateWith({ ledger }))).toBe('of 1:00 · on pace to finish 10 s early');
+    expect(clockSummary(stateWith({ ledger }), 180)).toContain('of 1:00, was 3:00');
   });
 
   it('turns microphone state into a plain-language pill', () => {
@@ -48,7 +50,7 @@ describe('setup and clock wording', () => {
     expect(listeningPill(state, '', false)).toBe('Listening · 112 words a minute');
     expect(listeningPill(state, 'restarting (session ended)', false)).toBe('Reconnecting microphone · 112 words a minute');
     expect(listeningPill(state, 'mic error: not-allowed', false)).toBe('Microphone error · 112 words a minute');
-    expect(listeningPill(state, '', true)).toBe('Stopped · 112 words a minute');
+    expect(listeningPill(state, '', true)).toBe('Finished');
   });
 });
 
@@ -63,7 +65,7 @@ describe('live zones', () => {
     ];
     let ledger = createLedger(points, 180);
     ledger = setPointText(ledger, 'p3', 'short third');
-    ledger = markDropped(ledger, 'p5');
+    ledger = markDropped(ledger, 'p5', 'must-say');
     const order = ['p1', 'p4', 'p2', 'p3'];
     const state = stateWith({
       ledger,
@@ -75,7 +77,7 @@ describe('live zones', () => {
     const items = comingUp(state);
     expect(items.map((item) => item.id)).toEqual(['p2', 'p3', 'p5']);
     expect(items[1]).toMatchObject({ kind: 'shortened', originalWords: 6, currentWords: 2 });
-    expect(items[2]).toMatchObject({ kind: 'dropped', text: 'fifth point' });
+    expect(items[2]).toMatchObject({ kind: 'dropped', text: 'fifth point', dropReason: 'must-say' });
   });
 
   it('labels must-say states with plain words', () => {
@@ -105,5 +107,35 @@ describe('live zones', () => {
       .toBe('Caught up: 1 line shortened, 2 dropped');
     expect(plainActivity("catch-up kept original (negation: p4 lost 'not')", state))
       .toBe("Rewrite rejected: it lost the word 'not'");
+    expect(plainActivity('bridge skipped: repeats the next point', state))
+      .toBe('Bridge skipped: repeats the next point');
+  });
+
+  it('uses time into the talk for activity entries', () => {
+    const ledger = { ...createLedger([{ id: 'p1', text: 'hello', must: true }], 60), elapsedSec: 24 };
+    const entry = convertEvent('20:06:32 · point said p1: hello', stateWith({ ledger }));
+    expect(entry).toEqual({ time: '0:24', text: 'Point 1 said' });
+  });
+
+  it('writes dropped notes for each reason and only invites a retry while time remains', () => {
+    expect(dropNote('must-say', true)).toBe('Dropped to protect your must-say points. Say it anyway and it counts.');
+    expect(dropNote('time', false)).toBe('Dropped: no time left.');
+    expect(dropNote('catch-up', true)).toBe('Dropped to fit the time. Say it anyway and it counts.');
+    expect(dropNote('time', false)).not.toContain('Say it anyway');
+  });
+
+  it('summarises the finished state', () => {
+    const ledger = createLedger([
+      { id: 'p1', text: 'first', must: true },
+      { id: 'p2', text: 'second', must: false },
+      { id: 'p3', text: 'third', must: false },
+    ], 60);
+    const points = ledger.points.map((point, index) => ({
+      ...point,
+      status: index === 0 ? 'said' as const : index === 1 ? 'said' as const : 'dropped' as const,
+    }));
+    const state = stateWith({ ledger: { ...ledger, points } });
+    expect(finishedSummary(state)).toBe('Finished · 2 of 3 points said · 1 must-say said');
+    expect(allPointsCovered(state)).toBe(true);
   });
 });

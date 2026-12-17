@@ -1,4 +1,5 @@
 export type PointStatus = 'pending' | 'said' | 'dropped';
+export type DropReason = 'must-say' | 'time' | 'catch-up' | 'skip';
 export type ScriptState = 'ON_SCRIPT' | 'OFF_SCRIPT' | 'SKIPPED';
 
 export interface PointInput {
@@ -9,6 +10,7 @@ export interface PointInput {
 
 export interface Point extends PointInput {
   status: PointStatus;
+  dropReason?: DropReason;
 }
 
 export interface Ledger {
@@ -41,7 +43,9 @@ export function advanceClock(ledger: Ledger, seconds: number): Ledger {
 }
 
 export function cutTarget(ledger: Ledger, seconds: number): Ledger {
-  return { ...ledger, targetSec: Math.max(0, ledger.targetSec - seconds) };
+  const floor = ledger.elapsedSec + 30;
+  const next = Math.max(floor, ledger.targetSec - seconds);
+  return { ...ledger, targetSec: Math.min(ledger.targetSec, next) };
 }
 
 export function setState(ledger: Ledger, state: ScriptState): Ledger {
@@ -65,8 +69,16 @@ export function markSaid(ledger: Ledger, id: string): Ledger {
   return withPointStatus(ledger, id, 'said');
 }
 
-export function markDropped(ledger: Ledger, id: string): Ledger {
-  return withPointStatus(ledger, id, 'dropped');
+export function markDropped(ledger: Ledger, id: string, reason?: DropReason): Ledger {
+  if (!ledger.points.some((point) => point.id === id)) {
+    throw new Error(`Unknown point id: ${id}`);
+  }
+  return {
+    ...ledger,
+    points: ledger.points.map((point) =>
+      point.id === id ? { ...point, status: 'dropped', ...(reason ? { dropReason: reason } : {}) } : point,
+    ),
+  };
 }
 
 export function setPointText(ledger: Ledger, id: string, text: string): Ledger {

@@ -101,23 +101,28 @@ describe('checkBridge', () => {
   });
 
   it('fails a sentence longer than 22 words', () => {
-    expect(checkBridge(Array(23).fill('word').join(' '), ledger(), [])).toBe('bridge');
+    expect(checkBridge(Array(23).fill('word').join(' '), ledger(), [])).toBe('too long');
   });
 
   it('fails a number that is not in the script or the speech', () => {
-    expect(checkBridge('We shipped it in 2024.', ledger(), [])).toBe('bridge');
+    expect(checkBridge('We shipped it in 2024.', ledger(), [])).toBe('new number');
   });
 
   it('fails a bridge with a trailing dash', () => {
-    expect(checkBridge('So the detour brings us back to the ask and—', ledger(), [])).toBe('bridge');
+    expect(checkBridge('So the detour brings us back to the ask and—', ledger(), [])).toBe('ends with a dash');
   });
 
   it('fails a name that is not in the script or the speech', () => {
-    expect(checkBridge('That is exactly what Priya warned us about.', ledger(), [])).toBe('bridge');
+    expect(checkBridge('That is exactly what Priya warned us about.', ledger(), [])).toBe('new name');
   });
 
   it('allows a name that is in the script', () => {
     const named = createLedger([{ id: 'p1', text: 'Arun built the prototype', must: true }], 40);
     expect(checkBridge('Arun built the prototype for us.', named, [])).toBe('pass');
+  });
+
+  it('fails a bridge that repeats the next point', () => {
+    expect(checkBridge('So the detour brings us to what we cut.', ledger(), [], 'What we cut'))
+      .toBe('repeats the next point');
   });
 });

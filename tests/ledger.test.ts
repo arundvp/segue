@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   advanceClock,
   createLedger,
+  cutTarget,
   markDropped,
   markSaid,
   markSpoken,
@@ -54,6 +55,15 @@ describe('advanceClock', () => {
     expect(after.elapsedSec).toBe(90);
     expect(before.elapsedSec).toBe(0);
     expect(after).not.toBe(before);
+  });
+});
+
+describe('cutTarget', () => {
+  it('never cuts below thirty seconds remaining', () => {
+    const ledger = advanceClock(fresh(), 550);
+    expect(cutTarget(ledger, 60).targetSec).toBe(580);
+    expect(cutTarget(advanceClock(fresh(), 580), 60).targetSec).toBe(600);
+    expect(cutTarget(fresh(), 60).targetSec).toBe(540);
   });
 });
 

@@ -29,6 +29,7 @@ describe('must-say guard', () => {
     const state = session.state;
     expect(state.ledger.points[0].status).toBe('pending');
     expect(state.ledger.points[1].status).toBe('dropped');
+    expect(state.ledger.points[1].dropReason).toBe('must-say');
     expect(state.ledger.points[2].status).toBe('pending');
     expect(state.ledger.points[3].status).toBe('pending');
     expect(state.frozen[0]).toBe(points[0].text);

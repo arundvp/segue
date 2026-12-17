@@ -1,7 +1,8 @@
 import { byId, setText } from './ui-dom.ts';
 import {
-  clockSummary, comingUp, currentLine, formatClock, heardJustNow, lastSpokenLine,
-  listeningPill, mustSayItems, nextLine, progressPercent, type ActivityEntry,
+  allPointsCovered, clockSummary, comingUp, currentLine, dropNote, finishedSummary, formatClock,
+  heardJustNow, lastSpokenLine, listeningPill, mustSayItems, nextLine, progressPercent,
+  type ActivityEntry,
 } from './ui-format.ts';
 import type { SessionState } from './view.ts';
 
@@ -12,6 +13,7 @@ export interface LiveRenderModel {
   micStatus: string;
   finished: boolean;
   errorText: string;
+  previousTargetSec?: number | null;
 }
 
 const CHECK_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>';
@@ -39,6 +41,7 @@ function renderComing(state: SessionState): void {
     list.replaceChildren(emptyNote(done ? 'All points covered.' : 'Nothing else planned.'));
     return;
   }
+  const timeRemains = state.ledger.targetSec - state.ledger.elapsedSec > 0;
   list.replaceChildren(...items.map((item) => {
     const row = document.createElement('div');
     row.className = 'coming-item';
@@ -63,7 +66,7 @@ function renderComing(state: SessionState): void {
       text.textContent = item.text;
       const note = document.createElement('span');
       note.className = 'dropped-note';
-      note.textContent = 'Dropped to protect your must-say points. Say it anyway and it counts.';
+      note.textContent = dropNote(item.dropReason, timeRemains);
       row.append(text, note);
     } else {
       const text = document.createElement('span');
@@ -126,18 +129,23 @@ function renderActivity(model: LiveRenderModel): void {
 export function renderLive(model: LiveRenderModel): void {
   const { state } = model;
   const remaining = Math.max(0, state.ledger.targetSec - state.ledger.elapsedSec);
+  const ended = model.finished || allPointsCovered(state);
   setText('clock', formatClock(remaining));
-  setText('clock-sub', clockSummary(state));
+  setText('clock-sub', clockSummary(state, model.previousTargetSec));
   byId('clock-progress-bar').style.width = progressPercent(state) + '%';
-  setText('listen-text', listeningPill(state, model.micStatus, model.finished));
+  setText('listen-text', listeningPill(state, model.micStatus, ended));
   const pill = byId('listen-pill');
-  pill.dataset.state = model.finished
-    ? 'stopped'
+  pill.dataset.state = ended
+    ? 'finished'
     : model.micStatus.includes('error')
       ? 'error'
       : model.micStatus.startsWith('restarting')
         ? 'reconnecting'
         : 'listening';
+  byId('top-actions').hidden = ended;
+  byId('finished-actions').hidden = !ended;
+  setText('finished-summary', finishedSummary(state));
+  byId<HTMLButtonElement>('cut').disabled = ended || remaining < 90;
   setText('error', model.errorText);
   setText('last-spoken', lastSpokenLine(state));
   const bridge = state.bridge.trim();

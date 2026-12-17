@@ -82,7 +82,7 @@ export async function requestBridge(input: {
     throw new Error('bridge request failed (' + response.status + '): ' + detail);
   }
   const reply = (await response.json()) as BridgeReply;
-  const verdict = checkBridge(reply.text, input.ledger, input.spoken);
+  const verdict = checkBridge(reply.text, input.ledger, input.spoken, input.nextText);
   return { ...reply, ok: verdict === 'pass', failure: verdict === 'pass' ? undefined : verdict };
 }
 export interface CatchUpReply {

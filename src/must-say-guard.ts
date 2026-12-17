@@ -56,7 +56,7 @@ export function runMustSayGuard(input: {
   }
   let next = ledger;
   for (const id of dropIds) {
-    next = markDropped(next, id);
+    next = markDropped(next, id, 'must-say');
   }
   const baseOrder = input.order.length ? input.order : pending.map((point) => point.id);
   const order = baseOrder.filter((id) => !dropIds.has(id));

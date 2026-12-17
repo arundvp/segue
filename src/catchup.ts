@@ -60,12 +60,12 @@ export function applyCatchUpToLedger(
   const keptIds = new Set(kept.map((point) => point.id));
   const dropped: string[] = [];
   for (const id of dropIds) {
-    next = markDropped(next, id);
+    next = markDropped(next, id, 'catch-up');
     dropped.push(id);
   }
   for (const point of eligible) {
     if (!keptIds.has(point.id)) {
-      next = markDropped(next, point.id);
+      next = markDropped(next, point.id, 'catch-up');
       dropped.push(point.id);
     }
   }

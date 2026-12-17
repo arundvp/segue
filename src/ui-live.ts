@@ -5,7 +5,7 @@ import { startMic, type Mic } from './sources/mic.ts';
 import { startWhisper, type Whisper } from './sources/whisper.ts';
 import { startStream, type Stream } from './sources/stream.ts';
 import { byId } from './ui-dom.ts';
-import { convertEvent, type ActivityEntry } from './ui-format.ts';
+import { allPointsCovered, convertEvent, formatMinutesSeconds, type ActivityEntry } from './ui-format.ts';
 import { renderLive } from './ui-render.ts';
 import { DEMO_POINTS, DEMO_TARGET_SEC } from './ui-demo.ts';
 import { apiFetch } from './api.ts';
@@ -26,7 +26,7 @@ function plainSpeechError(message: string): string {
 }
 
 function plainStateError(message: string): string {
-  return message.replace(/^bridge rejected:\s*/i, 'Bridge not shown: ').replace(/_/g, ' ');
+  return message.replace(/_/g, ' ');
 }
 
 export function mountLive(onStop: () => void): LiveController {
@@ -38,6 +38,8 @@ export function mountLive(onStop: () => void): LiveController {
   let micStatus = '';
   let quiet = 0;
   let finished = false;
+  let lastCutFrom: number | null = null;
+  let startSpec: { points: PointInput[]; targetSec: number; demoMode: boolean } | null = null;
   let demoLine = 0;
   let demoWord = 0;
   let saidAt = new Map<string, number>();
@@ -46,8 +48,8 @@ export function mountLive(onStop: () => void): LiveController {
   let lastRawState = '';
   let lastKeptReason = '';
 
-  const addActivity = (text: string): void => {
-    activity.unshift({ time: new Date().toISOString().slice(11, 19), text });
+  const addActivity = (text: string, elapsedSec: number): void => {
+    activity.unshift({ time: formatMinutesSeconds(elapsedSec), text });
   };
 
   const trackActivity = (state: SessionState): void => {
@@ -58,7 +60,10 @@ export function mountLive(onStop: () => void): LiveController {
     } else if (rawState !== lastRawState) {
       lastRawState = rawState;
       console.log('[segue] state ' + rawState);
-      addActivity(rawState === 'ON_SCRIPT' ? 'Back on script' : rawState === 'SKIPPED' ? 'You skipped ahead' : 'You went off script');
+      addActivity(
+        rawState === 'ON_SCRIPT' ? 'Back on script' : rawState === 'SKIPPED' ? 'You skipped ahead' : 'You went off script',
+        state.ledger.elapsedSec,
+      );
     }
     if (state.events.length > eventCount) {
       const fresh = state.events.slice(0, state.events.length - eventCount);
@@ -78,19 +83,38 @@ export function mountLive(onStop: () => void): LiveController {
   const currentError = (state: SessionState): string => {
     if (apiNotice) return apiNotice;
     if (speechError) return speechError;
-    if (state.error) return plainStateError(state.error);
+    if (state.error && !/^bridge/i.test(state.error)) return plainStateError(state.error);
     if (quiet >= 6) return 'No speech detected yet. Check Chrome’s microphone permission and selected input.';
     return '';
   };
 
   const render = (): void => {
     if (!session) return;
-    const state = session.state;
+    let state = session.state;
+    if (!finished) {
+      const remaining = state.ledger.targetSec - state.ledger.elapsedSec;
+      if (remaining <= 0 || allPointsCovered(state)) {
+        finished = true;
+        clearTimers();
+        session.stop();
+        if (remaining <= 0) {
+          console.log('[segue] state TIME UP');
+          addActivity('Time is up', state.ledger.elapsedSec);
+        } else {
+          console.log('[segue] state ALL POINTS COVERED');
+          addActivity('All points covered', state.ledger.elapsedSec);
+        }
+      }
+    }
+    state = session.state;
     for (const chip of state.chips) {
       if (chip.state === 'said' && !saidAt.has(chip.id)) saidAt.set(chip.id, state.ledger.elapsedSec);
     }
     trackActivity(state);
-    renderLive({ state, saidAt, activity, micStatus, finished, errorText: currentError(state) });
+    renderLive({
+      state, saidAt, activity, micStatus, finished,
+      errorText: currentError(state), previousTargetSec: lastCutFrom,
+    });
   };
 
   if (typeof window !== 'undefined') {
@@ -107,15 +131,6 @@ export function mountLive(onStop: () => void): LiveController {
     }
     mic?.stop();
     mic = null;
-  };
-
-  const finish = (active: Session): void => {
-    finished = true;
-    clearTimers();
-    active.stop();
-    console.log('[segue] state TIME UP');
-    addActivity('Time is up');
-    render();
   };
 
   const startSpeech = async (active: Session): Promise<void> => {
@@ -176,10 +191,6 @@ export function mountLive(onStop: () => void): LiveController {
         demoWord = 0;
       }
     }
-    if (active.state.ledger.targetSec - active.state.ledger.elapsedSec <= 0) {
-      finish(active);
-      return;
-    }
     render();
   };
 
@@ -192,6 +203,8 @@ export function mountLive(onStop: () => void): LiveController {
     micStatus = '';
     quiet = 0;
     finished = false;
+    lastCutFrom = null;
+    startSpec = { points, targetSec, demoMode };
     demoLine = 0;
     demoWord = 0;
     saidAt = new Map();
@@ -204,6 +217,7 @@ export function mountLive(onStop: () => void): LiveController {
     byId('setup-screen').hidden = true;
     byId('site-head').hidden = true;
     byId('live-screen').hidden = false;
+    document.body.classList.add('live-active');
     byId('error').textContent = '';
     byId('bridge-card').hidden = true;
     render();
@@ -221,10 +235,6 @@ export function mountLive(onStop: () => void): LiveController {
       }
       active.tick(1);
       const state = active.state;
-      if (state.ledger.targetSec - state.ledger.elapsedSec <= 0) {
-        finish(active);
-        return;
-      }
       if (state.transcript.length === 0 && !state.partial) quiet += 1;
       render();
     }, 1000);
@@ -233,25 +243,44 @@ export function mountLive(onStop: () => void): LiveController {
 
   byId('cut').addEventListener('click', () => {
     if (!session || finished) return;
+    const before = session.state;
+    const remaining = before.ledger.targetSec - before.ledger.elapsedSec;
+    if (remaining < 90) return;
+    const oldTarget = before.ledger.targetSec;
     session.cutTarget(60);
-    console.log('[segue] cut target by 60 seconds');
+    const after = session.state;
+    if (after.ledger.targetSec < oldTarget) {
+      lastCutFrom = oldTarget;
+      addActivity('Slot shortened to ' + formatMinutesSeconds(after.ledger.targetSec), after.ledger.elapsedSec);
+      console.log('[segue] slot shortened to ' + after.ledger.targetSec + 's (was ' + oldTarget + 's)');
+    }
     render();
   });
 
-  byId('stop').addEventListener('click', () => {
+  const leaveLive = (): void => {
     clearTimers();
     session?.stop();
     session = null;
     finished = false;
+    lastCutFrom = null;
+    startSpec = null;
     byId('live-screen').hidden = true;
     byId('setup-screen').hidden = false;
     byId('site-head').hidden = false;
+    document.body.classList.remove('live-active');
     byId('error').textContent = '';
     apiNotice = '';
     byId('clock').textContent = '--:--';
     byId('clock-sub').textContent = '';
     byId('clock-progress-bar').style.width = '0%';
     onStop();
+  };
+
+  byId('stop').addEventListener('click', leaveLive);
+  byId('edit-script').addEventListener('click', leaveLive);
+  byId('run-again').addEventListener('click', () => {
+    const spec = startSpec;
+    if (spec) start(spec.points, spec.targetSec, spec.demoMode);
   });
 
   return { start };

@@ -158,6 +158,32 @@ export class SessionBase {
     this.baseline = this.ledger;
   }
 
+  protected followSpeaker(skippedIds: string[]): void {
+    const currentId = this.script[this.align.position - 1]?.pointId;
+    if (!currentId) return;
+    const current = this.ledger.points.find((point) => point.id === currentId);
+    if (!current || current.status !== 'pending') return;
+    let next = this.ledger;
+    for (const id of skippedIds) {
+      const point = next.points.find((candidate) => candidate.id === id);
+      if (point?.status === 'pending' && !point.must) {
+        next = markDropped(next, id, 'skip');
+      }
+    }
+    const pending = new Set(pendingPoints(next).map((point) => point.id));
+    const base = (this.order.length ? this.order : pendingPoints(next).map((point) => point.id))
+      .filter((id) => pending.has(id));
+    if (!base.includes(currentId)) base.unshift(currentId);
+    const order = [currentId, ...base.filter((id) => id !== currentId)];
+    const sameOrder = order.length === this.order.length && order.every((id, index) => id === this.order[index]);
+    if (next === this.ledger && sameOrder) return;
+    const frozen = frozenTexts(order, next);
+    this.ledger = setFrozenLines(next, frozen);
+    this.order = order;
+    this.frozen = frozen;
+    this.baseline = this.ledger;
+  }
+
   protected pushSentenceWord(word: string): void {
     this.buffer.push(word);
     if (/[.!?]$/.test(word) || this.buffer.length >= SENTENCE_CAP) {
@@ -171,7 +197,7 @@ export class SessionBase {
       return;
     }
     for (const id of schedule.drops) {
-      this.ledger = markDropped(this.ledger, id);
+      this.ledger = markDropped(this.ledger, id, 'time');
     }
     this.order = schedule.order;
     this.bridgeText = '';

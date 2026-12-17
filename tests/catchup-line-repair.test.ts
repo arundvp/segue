@@ -71,6 +71,7 @@ describe('catch-up repair call', () => {
     expect(session.state.keptReason).toBe('');
     expect(session.state.planned).toEqual([{ id: 'p3', text: goodLine, shortened: true }]);
     expect(session.state.ledger.points[3].status).toBe('dropped');
+    expect(session.state.ledger.points[3].dropReason).toBe('catch-up');
   });
 
   it('does not repair when one of the first three candidates passes', async () => {

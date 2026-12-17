@@ -1,4 +1,4 @@
-import { countWords, type PointInput } from './ledger.ts';
+import { countWords, type DropReason, type PointInput } from './ledger.ts';
 import type { SessionState } from './view.ts';
 
 export interface ActivityEntry {
@@ -11,6 +11,7 @@ export interface ComingUpItem {
   number: string;
   text: string;
   kind: 'normal' | 'shortened' | 'dropped';
+  dropReason?: DropReason;
   originalWords?: number;
   currentWords?: number;
 }
@@ -64,7 +65,7 @@ export function progressPercent(state: SessionState): number {
   return Math.max(0, Math.min(100, (elapsedSec / targetSec) * 100));
 }
 
-export function clockSummary(state: SessionState): string {
+export function clockSummary(state: SessionState, previousTargetSec?: number | null): string {
   const { elapsedSec, targetSec, paceWpm, points } = state.ledger;
   const remaining = Math.max(0, targetSec - elapsedSec);
   const pendingWords = points.filter((point) => point.status === 'pending')
@@ -80,15 +81,40 @@ export function clockSummary(state: SessionState): string {
     if (diff > 1) status = 'on pace to finish ' + diff + ' s early';
     else if (diff < -1) status = Math.abs(diff) + ' s behind';
   }
-  return 'of ' + formatMinutesSeconds(targetSec) + ' · ' + status;
+  const was = previousTargetSec !== undefined && previousTargetSec !== null && previousTargetSec !== targetSec
+    ? ', was ' + formatMinutesSeconds(previousTargetSec)
+    : '';
+  return 'of ' + formatMinutesSeconds(targetSec) + was + ' · ' + status;
 }
 
 export function listeningPill(state: SessionState, micStatus: string, finished: boolean): string {
+  if (finished) return 'Finished';
   let label = 'Listening';
-  if (finished) label = 'Stopped';
-  else if (micStatus.includes('error')) label = 'Microphone error';
+  if (micStatus.includes('error')) label = 'Microphone error';
   else if (micStatus.startsWith('restarting')) label = 'Reconnecting microphone';
   return label + ' · ' + Math.round(state.ledger.paceWpm) + ' words a minute';
+}
+
+export function allPointsCovered(state: SessionState): boolean {
+  return state.ledger.points.length > 0 && state.ledger.points.every((point) => point.status !== 'pending');
+}
+
+export function finishedSummary(state: SessionState): string {
+  const points = state.ledger.points;
+  const said = points.filter((point) => point.status === 'said').length;
+  const mustSaid = points.filter((point) => point.must && point.status === 'said').length;
+  return 'Finished · ' + said + ' of ' + points.length + ' points said · ' + mustSaid + ' must-say said';
+}
+
+export function dropNote(reason: DropReason | undefined, timeRemains: boolean): string {
+  const base = reason === 'must-say'
+    ? 'Dropped to protect your must-say points.'
+    : reason === 'catch-up'
+      ? 'Dropped to fit the time.'
+      : reason === 'skip'
+        ? 'Dropped: you moved ahead.'
+        : 'Dropped: no time left.';
+  return base + (timeRemains ? ' Say it anyway and it counts.' : '');
 }
 
 export function currentLine(state: SessionState): string {
@@ -140,7 +166,10 @@ export function comingUp(state: SessionState): ComingUpItem[] {
   for (const point of state.ledger.points) {
     if (point.status !== 'dropped' || included.has(point.id)) continue;
     const original = state.originals.get(point.id) ?? point.text;
-    items.push({ id: point.id, number: pointNumber(point.id), text: original, kind: 'dropped' });
+    items.push({
+      id: point.id, number: pointNumber(point.id), text: original, kind: 'dropped',
+      dropReason: point.dropReason ?? 'time',
+    });
   }
   return items;
 }
@@ -177,6 +206,15 @@ export function plainActivity(body: string, state: SessionState): string {
   if (body.startsWith('bridge shown')) {
     return state.rewriteMs > 0 ? 'Bridge written · ' + Math.round(state.rewriteMs).toLocaleString('en-US') + ' ms' : 'Bridge written';
   }
+  if (body.startsWith('bridge skipped:')) {
+    const reason = body.slice('bridge skipped:'.length).trim();
+    const plain = reason === '' || reason === 'bridge' || reason === 'check'
+      ? 'it did not pass the check'
+      : reason.startsWith('bridge request failed')
+        ? 'the bridge service did not answer'
+        : reason;
+    return 'Bridge skipped: ' + plain;
+  }
   if (body.startsWith('catch-up applied') || body.startsWith('catch-up repaired')) {
     const shortened = /(\d+) lines? shortened/.exec(body);
     const droppedMatch = /dropped: ([^;]+)/.exec(body);
@@ -194,7 +232,6 @@ export function plainActivity(body: string, state: SessionState): string {
 
 export function convertEvent(raw: string, state: SessionState): ActivityEntry {
   const match = /^(\d\d:\d\d:\d\d)\s*·\s*(.*)$/.exec(raw);
-  const time = match ? match[1] : '';
   const body = match ? match[2] : raw;
-  return { time, text: plainActivity(body, state) };
+  return { time: formatMinutesSeconds(state.ledger.elapsedSec), text: plainActivity(body, state) };
 }

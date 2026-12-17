@@ -51,7 +51,7 @@ describe('bridge', () => {
   it('accepts a verified bridge reply', async () => {
     const fake = (async () =>
       new Response(
-        JSON.stringify({ text: 'So the detour brings us to what we cut.', model: 'm', ttftMs: 3, totalMs: 4 }),
+        JSON.stringify({ text: 'So the detour brings us back to the next point.', model: 'm', ttftMs: 3, totalMs: 4 }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )) as unknown as typeof fetch;
     vi.stubGlobal('fetch', fake);
@@ -77,7 +77,7 @@ describe('bridge', () => {
       nextText: 'What we cut',
     });
     expect(outcome.ok).toBe(false);
-    expect(outcome.failure).toBe('bridge');
+    expect(outcome.failure).toBe('new name');
   });
 });
 

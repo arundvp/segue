@@ -82,6 +82,7 @@ describe('Session bridge', () => {
     session.hear(['zz', 'zz', 'zz', 'zz', 'zz', 'zz']);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.state.bridge).toBe('');
-    expect(session.state.error).toContain('repeats the next point');
+    expect(session.state.error).toBe('');
+    expect(session.state.events.some((event) => event.includes('bridge skipped: repeats the next point'))).toBe(true);
   });
 });

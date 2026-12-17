@@ -1,9 +1,18 @@
 import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
+import { repeatsPoint } from './view.ts';
 
 export interface Schedule { order: string[]; drops: string[]; }
 export type CheckName = 'budget' | 'must-say' | 'already-said' | 'duplicate' | 'drop' | 'bridge';
 export type CheckResult = 'pass' | CheckName;
 export type VerifyResult = { ok: true } | { ok: false; failed: CheckName };
+export type BridgeCheckResult =
+  | 'pass'
+  | 'empty'
+  | 'too long'
+  | 'ends with a dash'
+  | 'new number'
+  | 'new name'
+  | 'repeats the next point';
 
 function wordsOf(schedule: Schedule, ledger: Ledger): number {
   return schedule.order.reduce((total, id) => {
@@ -50,16 +59,20 @@ export function checkDrop(schedule: Schedule, ledger: Ledger): CheckResult {
 
 const normalizeWord = (word: string): string => word.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export function checkBridge(text: string, ledger: Ledger, spoken: string[]): CheckResult {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0 || words.length > 22 || /[-\u2013\u2014]\s*$/.test(text.trim())) return 'bridge';
+export function checkBridge(text: string, ledger: Ledger, spoken: string[], nextText = ''): BridgeCheckResult {
+  const trimmed = text.trim();
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'empty';
+  if (words.length > 22) return 'too long';
+  if (/[-\u2013\u2014]\s*$/.test(trimmed)) return 'ends with a dash';
   const source = new Set([...ledger.points.map((point) => point.text), ...spoken].join(' ').split(/\s+/).map(normalizeWord).filter(Boolean));
   for (let i = 0; i < words.length; i += 1) {
     const raw = words[i];
     const word = normalizeWord(raw);
-    if (/\d/.test(raw) && !source.has(word)) return 'bridge';
-    if (i > 0 && /^[A-Z]/.test(raw) && !source.has(word)) return 'bridge';
+    if (/\d/.test(raw) && !source.has(word)) return 'new number';
+    if (i > 0 && /^[A-Z]/.test(raw) && !source.has(word)) return 'new name';
   }
+  if (nextText.trim() !== '' && repeatsPoint(trimmed, nextText)) return 'repeats the next point';
   return 'pass';
 }
 

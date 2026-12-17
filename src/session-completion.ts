@@ -36,7 +36,7 @@ export function completeSession(input: CompletionInput): CompletionResult {
     for (let index = 0; index < furthest; index += 1) {
       const point = ledger.points[index];
       if (point.status === 'pending' && !point.must) {
-        ledger = markDropped(ledger, point.id);
+        ledger = markDropped(ledger, point.id, 'skip');
       }
     }
   }

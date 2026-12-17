@@ -90,7 +90,7 @@ describe('catch-up trigger', () => {
     expect(session.catchUpCount).toBe(1);
     await flush();
     session.cutTarget(60);
-    expect(session.state.ledger.targetSec).toBe(0);
+    expect(session.state.ledger.targetSec).toBe(30);
   });
   it('does not run catch-up until pace is measured (10 words and 5 seconds)', async () => {
     const session = new Session(talk(100), 30, { now: () => 0, catchUpFn: fail, log: () => {} });
