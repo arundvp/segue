@@ -12,7 +12,7 @@ function activitySeconds(time: string): number {
   return match ? Number(match[1]) * 60 + Number(match[2]) : 0;
 }
 
-export function sortActivity(entries: ActivityEntry[]): ActivityEntry[] {
+export function sortActivity<T extends ActivityEntry>(entries: T[]): T[] {
   return entries
     .map((entry, index) => ({ entry, index, seconds: activitySeconds(entry.time) }))
     .sort((a, b) => b.seconds - a.seconds || a.index - b.index)
@@ -306,9 +306,8 @@ export function plainActivity(body: string, state: SessionState): string {
   }
   if (body.startsWith('catch-up applied') || body.startsWith('catch-up repaired')) {
     const shortened = /(\d+) lines? shortened/.exec(body);
-    const droppedMatch = /dropped: ([^;]+)/.exec(body);
-    const dropped = droppedMatch ? droppedMatch[1].split(',').filter((id) => id.trim() !== '').length : 0;
     const count = shortened ? Number(shortened[1]) : 0;
+    const dropped = state.ledger.points.filter((point) => point.status === 'dropped').length;
     return 'Caught up: ' + count + ' line' + (count === 1 ? '' : 's') + ' shortened' + (dropped > 0 ? ', ' + dropped + ' dropped' : '');
   }
   const kept = /^catch-up kept original \((.*)\)/.exec(body);

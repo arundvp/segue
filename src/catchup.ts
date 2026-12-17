@@ -7,7 +7,8 @@ export const CATCH_UP_PLAN_OVER_BUDGET = 0.35;
 
 export function currentFrozenIds(ledger: Ledger, order: string[]): string[] {
   const pending = pendingPoints(ledger);
-  const ids = order.length ? order : pending.map((point) => point.id);
+  const pendingIds = new Set(pending.map((point) => point.id));
+  const ids = (order.length ? order : pending.map((point) => point.id)).filter((id) => pendingIds.has(id));
   return ids.slice(0, FROZEN_COUNT);
 }
 
@@ -19,7 +20,7 @@ export function displayedFrozenTexts(ledger: Ledger, order: string[], frozen: st
 export function afterFrozenPoints(ledger: Ledger, order: string[]): Point[] {
   const pending = pendingPoints(ledger);
   const byId = new Map(pending.map((point) => [point.id, point]));
-  const ids = order.length ? order : pending.map((point) => point.id);
+  const ids = (order.length ? order : pending.map((point) => point.id)).filter((id) => byId.has(id));
   return ids.slice(FROZEN_COUNT).map((id) => byId.get(id)).filter((point): point is Point => point !== undefined);
 }
 
@@ -56,12 +57,15 @@ export function applyCatchUpToLedger(
   frozenIds: string[],
   dropIds: string[] = [],
   budget?: number,
+  protectedNowId?: string,
 ): { ledger: Ledger; orderIds: string[]; frozen: string[]; shortened: string[]; lines: Array<{ id: string; text: string }>; dropped: string[] } {
   let next = ledger;
   const lineById = new Map(candidate.lines.map((line) => [line.id, line.text]));
+  const frozenSet = new Set(frozenIds);
   const dropped: string[] = [];
   const droppedIds = new Set<string>();
   for (const id of dropIds) {
+    if (id === protectedNowId) continue;
     next = markDropped(next, id, 'catch-up');
     dropped.push(id);
     droppedIds.add(id);
@@ -70,6 +74,7 @@ export function applyCatchUpToLedger(
   const lines: Array<{ id: string; text: string }> = [];
   for (const point of eligible) {
     if (droppedIds.has(point.id)) continue;
+    if (frozenSet.has(point.id)) continue;
     const text = lineById.get(point.id);
     if (text === undefined) continue;
     const current = next.points.find((candidatePoint) => candidatePoint.id === point.id)?.text ?? point.text;
@@ -87,7 +92,7 @@ export function applyCatchUpToLedger(
     }, 0);
     for (let index = remaining.length - 1; index >= 0 && total > budget; index -= 1) {
       const point = remaining[index];
-      if (point.must || droppedIds.has(point.id)) continue;
+      if (point.must || point.id === protectedNowId || droppedIds.has(point.id)) continue;
       const current = next.points.find((candidatePoint) => candidatePoint.id === point.id)?.text ?? point.text;
       total -= countWords(current);
       next = markDropped(next, point.id, 'catch-up');
@@ -99,8 +104,12 @@ export function applyCatchUpToLedger(
       if (lineIndex >= 0) lines.splice(lineIndex, 1);
     }
   }
-  const frozen = frozenIds.map((id) => next.points.find((point) => point.id === id)?.text ?? '');
-  const orderIds = [...frozenIds, ...eligible.filter((point) => !droppedIds.has(point.id)).map((point) => point.id)];
+  const pendingIds = new Set(next.points.filter((point) => point.status === 'pending').map((point) => point.id));
+  const orderIds = [...new Set([...frozenIds, ...eligible.map((point) => point.id)])]
+    .filter((id) => pendingIds.has(id) && !droppedIds.has(id));
+  const frozen = orderIds
+    .slice(0, FROZEN_COUNT)
+    .map((id) => next.points.find((point) => point.id === id)?.text ?? '');
   return { ledger: next, orderIds, frozen, shortened, lines, dropped: [...new Set(dropped)] };
 }
 

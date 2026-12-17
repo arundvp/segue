@@ -36,8 +36,11 @@ export interface SessionState {
 export const FROZEN_COUNT = 2;
 
 export function plannedForDisplay(order: string[], ledger: Ledger, shortened: Set<string> = new Set()): PlannedLine[] {
-  return order.slice(FROZEN_COUNT).map((id) => {
-    const point = ledger.points.find((candidate) => candidate.id === id);
+  return order
+    .filter((id) => ledger.points.some((candidate) => candidate.id === id && candidate.status === 'pending'))
+    .slice(FROZEN_COUNT)
+    .map((id) => {
+      const point = ledger.points.find((candidate) => candidate.id === id);
     const line: PlannedLine = { id, text: point?.text ?? '' };
     if (shortened.has(id)) line.shortened = true;
     return line;
@@ -76,7 +79,10 @@ export function nextOrder(order: string[], ledger: Ledger): string[] {
 }
 
 export function frozenTexts(order: string[], ledger: Ledger): string[] {
-  return order.slice(0, FROZEN_COUNT).map((id) => ledger.points.find((point) => point.id === id)?.text ?? '');
+  return order
+    .filter((id) => ledger.points.some((point) => point.id === id && point.status === 'pending'))
+    .slice(0, FROZEN_COUNT)
+    .map((id) => ledger.points.find((point) => point.id === id)?.text ?? '');
 }
 export interface SessionStateParts {
   ledger: Ledger;
@@ -99,11 +105,14 @@ export interface SessionStateParts {
 
 export function sessionStateFor(parts: SessionStateParts): SessionState {
   const pending = pendingPoints(parts.ledger);
-  const order = parts.order.length ? parts.order : pending.map((point) => point.id);
+  const pendingIds = new Set(pending.map((point) => point.id));
+  const order = parts.order.length
+    ? parts.order.filter((id) => pendingIds.has(id))
+    : pending.map((point) => point.id);
   const missed = parts.missedIds.map((id) => parts.ledger.points.find((point) => point.id === id)?.text ?? '').filter(Boolean);
   return {
     ledger: parts.ledger,
-    frozen: parts.order.length ? parts.frozen : pending.slice(0, FROZEN_COUNT).map((point) => point.text),
+    frozen: frozenTexts(order, parts.ledger),
     missed,
     planned: plannedForDisplay(order, parts.ledger, parts.shortened),
     chips: chipsFor(parts.ledger, order),

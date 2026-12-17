@@ -233,11 +233,22 @@ export class Session extends SessionBase {
   ): { shortened: number; lines: Array<{ id: string; text: string }>; dropped: string[] } {
     const oldScript = this.script;
     const oldPosition = this.align.position;
+    this.reconcilePlan();
     const frozenIds = currentFrozenIds(this.ledger, this.order);
-    const result = applyCatchUpToLedger(this.ledger, eligible, candidate, this.originals, frozenIds, dropIds, budget);
+    const result = applyCatchUpToLedger(
+      this.ledger,
+      eligible,
+      candidate,
+      this.originals,
+      frozenIds,
+      dropIds,
+      budget,
+      frozenIds[0],
+    );
     this.ledger = setFrozenLines(result.ledger, result.frozen);
     this.order = result.orderIds;
     this.frozen = result.frozen;
+    this.reconcilePlan();
     for (const id of result.shortened) {
       this.shortened.add(id);
     }

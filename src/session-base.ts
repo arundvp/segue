@@ -136,6 +136,7 @@ export class SessionBase {
     this.ledger = result.ledger;
     this.order = result.order;
     this.frozen = result.frozen;
+    this.reconcilePlan();
     for (const event of result.events) {
       this.addEvent(event);
     }
@@ -213,6 +214,10 @@ export class SessionBase {
     for (const [id] of this.restoredAt) {
       if (this.isRestoreProtected(id)) keepIds.add(id);
     }
+    const pending = pendingPoints(this.ledger);
+    const pendingIds = new Set(pending.map((point) => point.id));
+    const nowId = this.order.find((id) => pendingIds.has(id)) ?? pending[0]?.id;
+    if (nowId) keepIds.add(nowId);
     return schedule(this.ledger, keepIds);
   }
 
@@ -242,6 +247,7 @@ export class SessionBase {
     this.ledger = setFrozenLines(next, frozen);
     this.order = order;
     this.frozen = frozen;
+    this.reconcilePlan();
     const now = this.nowMs();
     for (const id of projection.restoreIds) {
       this.restoredAt.set(id, now);
@@ -295,6 +301,7 @@ export class SessionBase {
     this.ledger = setFrozenLines(result.ledger, result.frozen);
     this.order = result.order;
     this.frozen = result.frozen;
+    this.reconcilePlan();
     for (const drop of result.drops) this.addEvent('dropped ' + drop.id + ' to protect ' + drop.protect);
     this.script = buildScript(matchingPoints(this.ledger, this.originals));
     this.align = rewindAlign(this.script, oldScript, oldPosition);
@@ -324,6 +331,7 @@ export class SessionBase {
     this.ledger = setFrozenLines(next, frozen);
     this.order = order;
     this.frozen = frozen;
+    this.reconcilePlan();
     this.baseline = this.ledger;
   }
 
@@ -348,6 +356,7 @@ export class SessionBase {
     this.order = schedule.order;
     this.frozen = frozenTexts(this.order, this.ledger);
     this.ledger = setFrozenLines(this.ledger, this.frozen);
+    this.reconcilePlan();
     if (schedule.drops.length > 0) {
       const matching = matchingPoints(this.ledger, this.originals);
       this.script = buildScript(matching);
@@ -356,6 +365,29 @@ export class SessionBase {
       this.align = rewindAlign(this.script, oldScript, oldPosition);
     }
     this.baseline = this.ledger;
+  }
+
+  protected reconcilePlan(): void {
+    if (this.order.length === 0) return;
+    const pending = pendingPoints(this.ledger);
+    const pendingIds = new Set(pending.map((point) => point.id));
+    const order: string[] = [];
+    const seen = new Set<string>();
+    for (const id of this.order) {
+      if (pendingIds.has(id) && !seen.has(id)) {
+        order.push(id);
+        seen.add(id);
+      }
+    }
+    for (const point of pending) {
+      if (!seen.has(point.id)) {
+        order.push(point.id);
+        seen.add(point.id);
+      }
+    }
+    this.order = order;
+    this.frozen = frozenTexts(order, this.ledger);
+    this.ledger = setFrozenLines(this.ledger, this.frozen);
   }
 
   protected addEvent(text: string): void {

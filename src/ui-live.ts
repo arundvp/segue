@@ -5,7 +5,7 @@ import { startMic, type Mic } from './sources/mic.ts';
 import { startWhisper, type Whisper } from './sources/whisper.ts';
 import { startStream, type Stream } from './sources/stream.ts';
 import { byId } from './ui-dom.ts';
-import { allPointsCovered, convertEvent, currentLine, formatMinutesSeconds, liveBanner, sortActivity, type ActivityEntry } from './ui-format.ts';
+import { allPointsCovered, convertEvent, currentLine, formatMinutesSeconds, liveBanner, plainActivity, sortActivity, type ActivityEntry } from './ui-format.ts';
 import { renderLive } from './ui-render.ts';
 import { DEMO_POINTS, DEMO_TARGET_SEC } from './ui-demo.ts';
 import { apiFetch } from './api.ts';
@@ -15,6 +15,7 @@ export interface LiveController {
 }
 
 const DEMO_LINES = DEMO_POINTS.map((point) => point.text.split(/\s+/).filter(Boolean));
+type LiveActivityEntry = ActivityEntry & { rawBody?: string };
 
 function plainSpeechError(message: string): string {
   if (message.includes('not-allowed') || message.includes('service-not-allowed')) {
@@ -38,7 +39,7 @@ export function mountLive(onStop: () => void): LiveController {
   let demoLine = 0;
   let demoWord = 0;
   let saidAt = new Map<string, number>();
-  let activity: ActivityEntry[] = [];
+  let activity: LiveActivityEntry[] = [];
   let eventCount = 0;
   let lastRawState = '';
   let lastKeptReason = '';
@@ -54,6 +55,9 @@ export function mountLive(onStop: () => void): LiveController {
   };
 
   const trackActivity = (state: SessionState): void => {
+    activity = activity.map((entry) => entry.rawBody
+      ? { ...entry, text: plainActivity(entry.rawBody, state) }
+      : entry);
     const rawState = state.ledger.state;
     if (lastRawState === '') {
       lastRawState = rawState;
@@ -121,7 +125,8 @@ export function mountLive(onStop: () => void): LiveController {
       eventCount = state.events.length;
       const entries = fresh.map((raw) => {
         console.log('[segue] event ' + raw);
-        return convertEvent(raw, state);
+        const match = /^\d\d:\d\d:\d\d\s*·\s*(.*)$/.exec(raw);
+        return { ...convertEvent(raw, state), rawBody: match ? match[1] : raw };
       });
       activity = sortActivity([...entries, ...activity]);
     }

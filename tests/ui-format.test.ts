@@ -118,7 +118,21 @@ describe('live zones', () => {
     expect(plainActivity('bridge shown: a bridge', state)).toBe('Bridge written · 2,034 ms');
     expect(plainActivity('bridge shown: a bridge · model 900 ms · drift 3100 ms', state))
       .toBe('Bridge written · 0.9 s · shown 3.1 s after you drifted');
-    expect(plainActivity('catch-up applied (normal, 1 lines shortened, 500 ms, m); shortened: p3="x"; dropped: p4, p5', state))
+    const catchUpLedger = createLedger([
+      { id: 'p1', text: 'one', must: true },
+      { id: 'p2', text: 'two', must: false },
+      { id: 'p3', text: 'three', must: true },
+      { id: 'p4', text: 'four', must: false },
+      { id: 'p5', text: 'five', must: false },
+    ], 60);
+    const catchUpState = stateWith({
+      ledger: {
+        ...catchUpLedger,
+        points: catchUpLedger.points.map((point, index) =>
+          index >= 3 ? { ...point, status: 'dropped' as const } : point),
+      },
+    });
+    expect(plainActivity('catch-up applied (normal, 1 lines shortened, 500 ms, m); shortened: p3="x"; dropped: p4, p5', catchUpState))
       .toBe('Caught up: 1 line shortened, 2 dropped');
     expect(plainActivity("catch-up kept original (negation: p4 lost 'not')", state))
       .toBe("Rewrite rejected: it lost the word 'not'");
