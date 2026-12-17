@@ -185,6 +185,7 @@ async function startSession(page, base, scriptText, minutes) {
   await openSetup(page, base);
   await pasteScript(page, scriptText);
   await page.locator('#minutes').fill(String(minutes));
+  await page.waitForFunction(() => document.getElementById('mic-status')?.textContent === 'Microphone ready', null, { timeout: 5000 });
   await page.locator('#start').click();
   await page.waitForFunction(() =>
     !document.getElementById('live-screen').hidden && window.__rec && typeof window.__rec.onresult === 'function');
@@ -245,6 +246,22 @@ async function main() {
           });
           return;
         }
+        if (recordedMode === 'catchup-reject') {
+          const entries = [...prompt.matchAll(/^([A-Za-z0-9_-]+)\s*\|\s*max\s+(\d+)\s+words\s*\|\s*(.*)$/gm)];
+          const lines = entries.map(([, id, cap, text]) => {
+            if (id === 'p3') return 'p3| We remove the security check from the flow today.';
+            return id + '| ' + text.split(/\s+/).slice(0, Number(cap) + 1).join(' ');
+          });
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              text: lines.join('\n'),
+              model: 'recorded-model', ttftMs: 10, totalMs: 22, outputTokens: 28,
+            }),
+          });
+          return;
+        }
         const pointLine = /^([A-Za-z0-9_-]+)\s*\|/m.exec(prompt);
         const pointId = pointLine ? pointLine[1] : 'p3';
         await route.fulfill({
@@ -279,7 +296,7 @@ async function main() {
     await emit(page, 'Last quarter our onboarding took nine days and every team knew that was too slow.');
     await page.waitForFunction(() => document.getElementById('activity-list').innerText.includes('Point 1 said'));
     await screenshot(page, '03-live-on-script.png');
-    caption('03-live-on-script.png', 'The speaker reads point 1 on script; Segue marks it said, shows point 2 as Now and locks point 3 as Next.', false);
+    caption('03-live-on-script.png', 'The speaker reads point 1 on script; Segue marks it said and moves the reading column on to point 2.', false);
 
     // 04 off script with a bridge card
     recordedMode = 'bridge';
@@ -309,7 +326,7 @@ async function main() {
       await page.waitForTimeout(10200);
       try {
         await page.waitForFunction(() =>
-          document.getElementById('coming-list').innerText.includes('Shortened to fit'), null,
+          document.getElementById('reading-track').innerText.includes('Shortened to fit'), null,
           { timeout: recorded ? 3000 : 6000 });
         break;
       } catch (error) {
@@ -324,11 +341,7 @@ async function main() {
     await startSession(page, base, dropScript, 1);
     await emit(page, words(10, 'opening'));
     await page.waitForTimeout(5400);
-    await page.waitForFunction(() => document.getElementById('coming-list').innerText.includes('Dropped to protect your must-say points.'));
-    await page.evaluate(() => {
-      const list = document.getElementById('coming-list');
-      list.scrollTop = list.scrollHeight;
-    });
+    await page.waitForFunction(() => document.getElementById('dropped-list').innerText.includes('Dropped to protect your must-say points.'));
     await screenshot(page, '06-dropped-line.png');
     caption('06-dropped-line.png', 'The speaker is behind pace; Segue drops an optional point to protect the must-say points and explains the drop.', false);
 

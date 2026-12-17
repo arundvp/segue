@@ -21,12 +21,15 @@ const SHORT_P2 = 'The support team wrote down every step a new customer had to t
 const SHORT_P4 = 'We cut steps fourteen to five time nine days to two without removing security check.';
 
 describe('catch-up and the Next line', () => {
-  it('labels the second stage block Next and provides the shortened-line tag', () => {
+  it('uses one reading column instead of separate Now, Next and Coming up zones', () => {
     const html = readFileSync(fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8');
     expect(html).not.toContain('Next · locked');
-    expect(html).toContain('<div class="section-label">Next</div>');
-    expect(html).toContain('id="next-meta"');
-    expect(html).toContain('Shortened to fit');
+    expect(html).not.toContain('id="now-block"');
+    expect(html).not.toContain('id="next-block"');
+    expect(html).not.toContain('id="coming-block"');
+    expect(html).toContain('id="reading-track"');
+    expect(html).toContain('id="top-band"');
+    expect(html).toContain('id="dropped-card"');
   });
 
   it('shortens an unstarted Next must-say line after a guard drop even when the raw budget is not over by 10%', async () => {

@@ -206,6 +206,26 @@ export function dropNote(reason: DropReason | undefined, timeRemains: boolean): 
   return base + (timeRemains ? ' Say it anyway and it counts.' : '');
 }
 
+export interface DroppedItem {
+  id: string;
+  number: string;
+  text: string;
+  fullText: string;
+  dropReason: DropReason;
+  note: string;
+}
+
+export function droppedItems(state: SessionState): DroppedItem[] {
+  return state.droppedLines.map((line) => ({
+    id: line.id,
+    number: pointNumber(line.id),
+    text: truncateWords(line.text, 8),
+    fullText: line.text,
+    dropReason: line.dropReason,
+    note: dropNote(line.dropReason, true),
+  }));
+}
+
 export function currentLine(state: SessionState): string {
   if (state.frozen[0]) return state.frozen[0];
   const done = state.ledger.points.length > 0 && state.ledger.points.every((point) => point.status !== 'pending');

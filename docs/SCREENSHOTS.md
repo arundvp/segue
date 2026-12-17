@@ -16,9 +16,9 @@ The speaker pastes five points and stars two must-say lines; Segue shows the poi
 
 ## 03-live-on-script.png
 
-![The speaker reads point 1 on script; Segue marks it said and shows point 2 as Now and point 3 as Next.](screenshots/03-live-on-script.png)
+![The speaker reads point 1 on script; Segue marks it said and moves the reading column on to point 2.](screenshots/03-live-on-script.png)
 
-The speaker reads point 1 on script; Segue marks it said and shows point 2 as Now and point 3 as Next.
+The speaker reads point 1 on script; Segue marks it said and moves the reading column on to point 2.
 
 ## 04-off-script-bridge.png
 

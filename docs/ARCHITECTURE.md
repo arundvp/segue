@@ -27,7 +27,7 @@ flowchart LR
     ledger --> verifier["Verifier<br/>bridge + catch-up checks"]
     guard --> scheduler["Plain-code scheduler"]
     scheduler --> ledger
-    ledger --> screen["Prompter screen<br/>Now / Next / Coming up / Activity"]
+    ledger --> screen["Prompter screen<br/>Reading column / Dropped / Activity"]
     screen --> session["Session controller"]
     session --> ledger
     session -->|"POST /plan<br/>x-access-code"| gate

@@ -1,4 +1,4 @@
-import { countWords, pendingPoints, type Ledger } from './ledger.ts';
+import { countWords, pendingPoints, type DropReason, type Ledger } from './ledger.ts';
 
 export type ChipState = 'said' | 'scheduled' | 'at risk';
 
@@ -14,10 +14,29 @@ export interface PlannedLine {
   shortened?: boolean;
 }
 
+export type ReadingLineState = 'current' | 'next' | 'later';
+
+export interface ReadingLine {
+  id: string;
+  text: string;
+  state: ReadingLineState;
+  shortened?: boolean;
+  originalWords?: number;
+  currentWords?: number;
+}
+
+export interface DroppedLine {
+  id: string;
+  text: string;
+  dropReason: DropReason;
+}
+
 export interface SessionState {
   ledger: Ledger;
   frozen: string[];
   planned: PlannedLine[];
+  readingLines: ReadingLine[];
+  droppedLines: DroppedLine[];
   chips: Chip[];
   model: string;
   rewriteMs: number;
@@ -117,11 +136,33 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
   const nextShortened = nextId && nextPoint && nextOriginal !== undefined && parts.shortened.has(nextId)
     ? { originalWords: countWords(nextOriginal), currentWords: countWords(nextPoint.text) }
     : undefined;
+  const readingLines: ReadingLine[] = order.map((id, index) => {
+    const point = parts.ledger.points.find((candidate) => candidate.id === id);
+    const original = parts.originals.get(id);
+    const shortened = original !== undefined && parts.shortened.has(id);
+    return {
+      id,
+      text: point?.text ?? '',
+      state: index === 0 ? 'current' : index === 1 ? 'next' : 'later',
+      ...(shortened
+        ? { shortened: true, originalWords: countWords(original), currentWords: countWords(point?.text ?? '') }
+        : {}),
+    };
+  });
+  const droppedLines: DroppedLine[] = parts.ledger.points
+    .filter((point) => point.status === 'dropped')
+    .map((point) => ({
+      id: point.id,
+      text: parts.originals.get(point.id) ?? point.text,
+      dropReason: point.dropReason ?? 'time',
+    }));
   return {
     ledger: parts.ledger,
     frozen: frozenTexts(order, parts.ledger),
     missed,
     planned: plannedForDisplay(order, parts.ledger, parts.shortened),
+    readingLines,
+    droppedLines,
     chips: chipsFor(parts.ledger, order),
     bridge: parts.bridge,
     partial: parts.buffer.join(' '),

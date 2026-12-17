@@ -12,6 +12,8 @@ function stateWith(overrides: Partial<SessionState> = {}): SessionState {
     ledger,
     frozen: [],
     planned: [],
+    readingLines: [],
+    droppedLines: [],
     chips: [],
     model: '',
     rewriteMs: 0,

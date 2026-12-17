@@ -95,32 +95,48 @@
       .live-grid { flex: 1 1 auto; width: 100%; max-width: 1560px; min-height: 0; margin: 0 auto; padding: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: stretch; overflow: hidden; }
       .stage-column { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 22px; overflow: hidden; }
       .stage-column > * { flex: 0 0 auto; }
-      .coming-block { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-      .last-spoken { min-height: 30px; color: var(--muted); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 20px; line-height: 1.4; }
-      .bridge-card { background: var(--rail); border: 1px solid var(--accent); border-radius: 18px; padding: 18px 22px; }
-      .bridge-card .section-label { color: var(--accent); }
-      #bridge-text { margin: 0; color: var(--current); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-style: italic; font-size: 26px; line-height: 1.35; }
-      .stage-block { padding-top: 2px; }
-      .now-line { color: var(--current); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 46px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
-      .next-line { color: var(--secondary); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 32px; line-height: 1.28; }
-      .coming-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-right: 4px; }
-      .coming-item { padding: 10px 0; border-top: 1px solid var(--border); color: var(--secondary); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 22px; line-height: 1.35; }
-      .coming-item:first-child { border-top: 0; }
-      .coming-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
-      .coming-text { display: block; }
-      .tag { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 10px; margin-right: 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font: 600 12px 'Inter', system-ui, sans-serif; vertical-align: middle; }
-      .counts { color: var(--muted); font: 500 13px 'Inter', system-ui, sans-serif; margin-left: 8px; white-space: nowrap; }
-      .dropped-text { text-decoration: line-through; color: var(--spoken); }
-      .dropped-note { display: block; margin-top: 4px; color: var(--muted); font: 400 13px 'Inter', system-ui, sans-serif; text-decoration: none; }
-      .empty-note { color: var(--muted); font-size: 14px; margin: 0; }
+      .top-band { position: relative; flex: 0 0 116px; height: 116px; min-height: 116px; overflow: hidden; }
+      .last-spoken, .bridge-card { position: absolute; inset: 0; }
+      .last-spoken { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 12px 2px; color: var(--muted); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 20px; line-height: 1.4; }
+      .bridge-card { display: flex; flex-direction: column; justify-content: center; overflow: hidden; background: var(--rail); border: 1px solid var(--accent); border-radius: 18px; padding: 14px 20px; }
+      .bridge-card .section-label { color: var(--accent); margin-bottom: 5px; }
+      #bridge-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; color: var(--current); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-style: italic; font-size: 22px; line-height: 1.3; }
+      .reading-viewport { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+      .reading-track { display: flex; flex-direction: column; gap: 24px; will-change: transform; }
+      .reading-line { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 20px; align-items: start; opacity: 1; transition: opacity 350ms ease-out; }
+      .reading-line.is-leaving { opacity: 0; pointer-events: none; }
+      .reading-marker { position: relative; align-self: stretch; visibility: hidden; opacity: 0; transition: opacity 350ms ease-out; }
+      .reading-line[data-state='current'] .reading-marker { visibility: visible; opacity: 1; }
+      .reading-marker-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--accent); }
+      .reading-marker-label { position: absolute; left: 12px; top: 0; color: var(--accent); font: 600 11px 'Inter', system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+      .reading-body { min-width: 0; }
+      .reading-meta { display: flex; align-items: center; height: 28px; margin-bottom: 2px; }
+      .reading-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 10px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font: 600 12px 'Inter', system-ui, sans-serif; white-space: nowrap; }
+      .reading-text-wrap { position: relative; }
+      .reading-text { margin: 0; color: var(--spoken); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: clamp(36px, 3.25vw, 62px); font-weight: 400; line-height: 1.16; letter-spacing: -0.01em; overflow-wrap: break-word; transition: color 350ms ease-out, opacity 200ms ease-out; }
+      .reading-line[data-state='current'] .reading-text { color: var(--current); }
+      .reading-line[data-state='next'] .reading-text { color: var(--muted); }
+      .reading-line[data-state='later'] .reading-text { color: var(--spoken); }
+      .reading-text.is-entering { position: absolute; inset: 0; opacity: 0; }
+      .reading-text.is-entering.is-visible { opacity: 1; }
+      .reading-text.is-leaving { opacity: 0; }
+      .dropped-card .section-label { margin-bottom: 8px; }
+      .dropped-list { display: flex; flex-direction: column; }
+      .dropped-item { padding: 10px 0; border-top: 1px solid var(--border); }
+      .dropped-item:first-child { border-top: 0; padding-top: 0; }
+      .dropped-number { margin-bottom: 3px; color: var(--muted); font-size: 12px; }
+      .dropped-line { overflow: hidden; color: var(--spoken); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 15px; line-height: 1.35; text-decoration: line-through; text-overflow: ellipsis; white-space: nowrap; }
+      .dropped-note { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.4; }
       .finish-card { background: var(--rail); border: 1px solid var(--border); border-radius: 18px; padding: 28px; }
       .finish-headline { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: var(--current); margin-bottom: 18px; }
       .finish-stats { display: flex; flex-direction: column; }
       .finish-stat { padding: 10px 0; border-top: 1px solid var(--border); color: var(--secondary); font-size: 16px; }
       .finish-stat:first-child { border-top: 0; }
       .finish-missed { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--accent); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 18px; line-height: 1.4; }
-      .live-rail { display: flex; flex-direction: column; gap: 0; min-height: 0; overflow: hidden; }
-      .rail-card { margin-bottom: 18px; }
+      .live-rail { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow: hidden; }
+      .rail-card { margin-bottom: 0; }
+      #must-card { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+      .dropped-card { flex: 0 0 auto; }
       .must-list, .activity-list { display: flex; flex-direction: column; }
       .must-item { display: flex; gap: 10px; padding: 11px 0; border-top: 1px solid var(--border); }
       .must-item:first-child { border-top: 0; padding-top: 0; }
@@ -131,12 +147,13 @@
       .must-body { min-width: 0; }
       .must-text { color: var(--text); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 15px; line-height: 1.35; }
       .must-label { color: var(--muted); font-size: 12px; margin-top: 3px; }
-      .activity-card .activity-list { max-height: 320px; overflow-y: auto; padding-right: 4px; }
-      .activity-card { min-height: 0; display: flex; flex-direction: column; }
+      .activity-card { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; }
+      .activity-card .activity-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-right: 4px; }
       .activity-item { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--secondary); }
       .activity-item:first-child { border-top: 0; padding-top: 0; }
       .activity-time { min-width: 58px; color: var(--spoken); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 1px; }
       .heard-card { background: var(--rail); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; }
+      .heard-card { flex: 0 0 auto; }
       .heard-now { color: var(--muted); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 16px; min-height: 24px; }
       .pill[data-state='error'] .pill-dot { background: #FF9B8A; box-shadow: 0 0 0 3px rgba(255, 155, 138, 0.18); }
       .pill[data-state='reconnecting'] .pill-dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(242, 181, 68, 0.18); }
@@ -149,15 +166,17 @@
         .live-grid { grid-template-columns: 1fr; overflow-y: auto; align-content: start; }
         .live-rail { max-width: none; overflow: visible; }
         .stage-column { overflow: visible; }
-        .coming-block { flex: none; }
-        .coming-list { max-height: 260px; }
+        .reading-viewport { flex: none; height: 520px; }
+        .activity-card { flex: none; }
+        .activity-card .activity-list { max-height: 320px; }
       }
       @media (max-width: 720px) {
         .site-head { align-items: flex-start; flex-direction: column; }
         .tagline { text-align: left; }
         .script-card h1 { font-size: 34px; }
-        .now-line { font-size: 36px; }
-        .next-line { font-size: 26px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .reading-line, .reading-marker, .reading-text, .reading-track, .bridge-card { transition: none !important; animation: none !important; }
       }
     </style>
   </head>
@@ -254,26 +273,15 @@
       </header>
       <main class="live-grid">
         <section class="stage-column">
-          <div id="last-spoken" class="last-spoken"></div>
-          <section id="bridge-card" class="bridge-card" hidden>
-            <div class="section-label">Bridge back</div>
-            <p id="bridge-text"></p>
+          <section id="top-band" class="top-band" aria-live="polite">
+            <div id="last-spoken" class="last-spoken"></div>
+            <section id="bridge-card" class="bridge-card" hidden>
+              <div class="section-label">Bridge back</div>
+              <p id="bridge-text"></p>
+            </section>
           </section>
-          <section id="now-block" class="stage-block">
-            <div class="section-label">Now</div>
-            <div id="now-line" class="now-line"></div>
-          </section>
-          <section id="next-block" class="stage-block">
-            <div class="section-label">Next</div>
-            <div id="next-meta" class="coming-meta" hidden>
-              <span class="tag">Shortened to fit</span>
-              <span id="next-counts" class="counts"></span>
-            </div>
-            <div id="next-line" class="next-line"></div>
-          </section>
-          <section id="coming-block" class="stage-block coming-block">
-            <div class="section-label">Coming up</div>
-            <div id="coming-list" class="coming-list"></div>
+          <section id="reading-viewport" class="reading-viewport">
+            <div id="reading-track" class="reading-track"></div>
           </section>
           <section id="finish-card" class="finish-card" hidden>
             <div id="finish-headline" class="finish-headline"></div>
@@ -285,6 +293,10 @@
           <section id="must-card" class="rail-card">
             <div class="section-label">Must say</div>
             <div id="must-list" class="must-list"></div>
+          </section>
+          <section id="dropped-card" class="rail-card dropped-card" hidden>
+            <div class="section-label">Dropped</div>
+            <div id="dropped-list" class="dropped-list"></div>
           </section>
           <section id="activity-card" class="rail-card activity-card">
             <div class="section-label">Activity</div>
