@@ -74,6 +74,10 @@ flowchart LR
 
 ![Catch-up with a shortened line](docs/screenshots/05-catch-up-shortened.png)
 
+![Live run with a real voice: the bridge appeared 3.0 s after the speaker drifted.](docs/screenshots/live-bridge.png)
+
+Live run with a real voice: the bridge appeared 3.0 s after the speaker drifted.
+
 ## Run it
 
 ```bash
