@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createLedger, type PointInput } from '../src/ledger.ts';
 import { Session } from '../src/session.ts';
 import { buildBridgePrompt, buildCatchUpPrompt, parseCatchUpReply, tokensPerSecond, type BridgeOutcome, type CatchUpReply } from '../src/planner.ts';
-import { checkBridge, verifyCatchUp } from '../src/verifier.ts';
+import { checkBridge, evaluateCatchUpCandidate } from '../src/verifier.ts';
 import { plan, ModelApiError, type PlanResult } from '../server/index.ts';
 
 interface Fixture {
@@ -100,8 +100,17 @@ async function main(): Promise<void> {
     bridgeResults.push({ scenario: fixture.id, pass: verdict === 'pass' });
   }
 
-  const catchUpScenarios: Array<{ scenario: string; triggered: boolean; applied: boolean; reason: string; msToVerified: number | null }> = [];
-  const catchUpChecks: Array<{ scenario: string; pass: boolean }> = [];
+  const catchUpScenarios: Array<{
+    scenario: string;
+    triggered: boolean;
+    applied: boolean;
+    shortened: number;
+    dropped: number;
+    timedOut: boolean;
+    reason: string;
+    msToVerified: number | null;
+  }> = [];
+  const catchUpChecks: Array<{ scenario: string; returned: number; passing: number }> = [];
   for (const fixture of fixtures) {
     const pending: Promise<unknown>[] = [];
     let session: Session;
@@ -120,9 +129,11 @@ async function main(): Promise<void> {
           reasoningTokens: result.reasoningTokens,
           contentTokens: result.contentTokens,
         };
+        const evaluation = evaluateCatchUpCandidate(reply.candidate, ledgerAtCall, input.points, input.budget);
         catchUpChecks.push({
           scenario: fixture.id,
-          pass: verifyCatchUp(reply.candidate, ledgerAtCall, input.points, input.budget) === 'pass',
+          returned: evaluation.returnedLines,
+          passing: evaluation.passing.length,
         });
         calls.push({
           kind: 'catch-up', scenario: fixture.id, model: result.model,
@@ -155,14 +166,21 @@ async function main(): Promise<void> {
     if (triggered > 0) {
       const deadline = Date.now() + 8000;
       while (Date.now() < deadline && session.state.rewriting) await sleep(50);
-      await Promise.race([Promise.allSettled(pending), sleep(6000)]);
+      await Promise.race([Promise.allSettled(pending), sleep(8000)]);
     }
+    const state = session.state;
+    const timedOut = state.events.some((event) => event.includes('catch-up timed out'));
+    const shortened = state.planned.filter((line) => line.shortened).length;
+    const dropped = state.ledger.points.filter((point) => point.status === 'dropped' && point.dropReason === 'catch-up').length;
     catchUpScenarios.push({
       scenario: fixture.id,
       triggered: triggered > 0,
-      applied: session.state.caughtUpMs !== null,
-      reason: session.state.keptReason,
-      msToVerified: session.state.caughtUpMs,
+      applied: state.caughtUpMs !== null,
+      shortened,
+      dropped,
+      timedOut,
+      reason: state.keptReason || (timedOut ? 'timed out, used plain plan' : ''),
+      msToVerified: state.caughtUpMs,
     });
   }
 
@@ -172,8 +190,13 @@ async function main(): Promise<void> {
     .map((row) => row.msToVerified)
     .filter((value): value is number => value !== null);
   const verifiedTimeLine = verifiedTimes.length > 0
-    ? `Median time to verified catch-up: ${median(verifiedTimes)} ms; slowest: ${Math.max(...verifiedTimes)} ms (n=${verifiedTimes.length}).`
-    : 'Median time to verified catch-up: not available (0 applied).';
+    ? `Median time to applied catch-up: ${median(verifiedTimes)} ms; slowest: ${Math.max(...verifiedTimes)} ms (n=${verifiedTimes.length}).`
+    : 'Median time to applied catch-up: not available (0 applied).';
+  const returnedLines = catchUpChecks.reduce((sum, row) => sum + row.returned, 0);
+  const passingLines = catchUpChecks.reduce((sum, row) => sum + row.passing, 0);
+  const linePassRate = returnedLines > 0 ? Math.round((passingLines / returnedLines) * 1000) / 10 : 0;
+  const shortenedLines = catchUpScenarios.reduce((sum, row) => sum + row.shortened, 0);
+  const timedOutScenarios = catchUpScenarios.filter((row) => row.timedOut).length;
   const markdown = [
     '# Live Fireworks results (measured)',
     '',
@@ -197,15 +220,18 @@ async function main(): Promise<void> {
     '',
     verifiedTimeLine,
     '',
-    `Catch-up candidate checks passing \`verifyCatchUp\`: ${catchUpChecks.filter((row) => row.pass).length}/${catchUpChecks.length}.`,
+    `Catch-up candidate lines passing per-line checks: ${passingLines}/${returnedLines} (${linePassRate}%).`,
+    '',
+    `Lines shortened in applied scenarios: ${shortenedLines}; scenarios that timed out at 4 s and used the plain plan: ${timedOutScenarios}/${catchUpScenarios.length}.`,
     '',
     `Reasoning effort used: ${preferredReasoning === 'none' ? 'none' : 'low (fallback remembered after a 400)'}.`,
     '',
-    '| Scenario | Triggered | Applied | Kept reason |',
-    '| --- | --- | --- | --- |',
-    ...catchUpScenarios.map((row) => `| ${row.scenario} | ${row.triggered ? 'yes' : 'no'} | ${row.applied ? 'yes' : 'no'} | ${row.reason || '—'} |`),
+    '| Scenario | Triggered | Applied | Shortened | Dropped | Time to apply | Kept reason / note |',
+    '| --- | --- | --- | ---: | ---: | ---: | --- |',
+    ...catchUpScenarios.map((row) =>
+      `| ${row.scenario} | ${row.triggered ? 'yes' : 'no'} | ${row.applied ? 'yes' : 'no'} | ${row.shortened} | ${row.dropped} | ${row.msToVerified === null ? '—' : row.msToVerified + ' ms'} | ${row.reason || '—'} |`),
     '',
-    'All timings are wall-clock measurements from the server\'s `plan()` helper: TTFT is time to first streamed content token, total is time to the end of the stream, and tokens/s is output tokens divided by total time. Calls that did not return before the script stopped waiting are not in the table.',
+    'All timings are wall-clock measurements from the server\'s `plan()` helper: TTFT is time to first streamed content token, total is time to the end of the stream, and tokens/s is output tokens divided by total time. The 4-second catch-up limit falls back to the plain plan while a late call is discarded; calls that did not return before the script stopped waiting are not in the table.',
     '',
   ].join('\n');
   writeFileSync(fileURLToPath(new URL('../results-live.md', import.meta.url)), markdown);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLedger, markSaid } from '../src/ledger';
-import { inspectCatchUp, numbersMatch, numbersMatchDetail, selectCatchUp, verifyCatchUp, type CatchUpCandidate, type CatchUpPoint } from '../src/verifier';
+import { catchUpLineCap, inspectCatchUp, numbersMatch, numbersMatchDetail, selectCatchUp, verifyCatchUp, type CatchUpCandidate, type CatchUpPoint } from '../src/verifier';
 
 const base: CatchUpPoint[] = [
   { id: 'p1', text: 'We cut the steps from fourteen to five for the team today.', must: true, words: 12 },
@@ -22,7 +22,7 @@ const good = cand([
 describe('verifyCatchUp structure (a)', () => {
   it('passes a candidate with every must-say point and optional drops', () => {
     expect(verifyCatchUp(good, ledger(), base, 30)).toBe('pass');
-    const dropped = cand([['p1', 'We cut the steps from fourteen to five for the team.']], ['p2']);
+    const dropped = cand([['p1', 'We cut the steps from fourteen to five.']], ['p2']);
     expect(verifyCatchUp(dropped, ledger(), base, 15)).toBe('pass');
   });
 
@@ -46,14 +46,26 @@ describe('verifyCatchUp structure (a)', () => {
   });
 });
 
-describe('verifyCatchUp budget (b)', () => {
-  it('passes at or under budget and at least 60%', () => {
+describe('verifyCatchUp per-line cap (b)', () => {
+  it('passes when every line is at or under its cap', () => {
     expect(verifyCatchUp(good, ledger(), base, 30)).toBe('pass');
+    expect(verifyCatchUp(good, ledger(), base, 40)).toBe('pass');
   });
 
-  it('fails over budget or under 60%', () => {
+  it('fails a line over its cap with the point, count and cap', () => {
     expect(verifyCatchUp(good, ledger(), base, 15)).toBe('budget');
-    expect(verifyCatchUp(good, ledger(), base, 40)).toBe('budget');
+    const failure = inspectCatchUp(good, ledger(), base, 15);
+    expect(failure?.message).toBe('budget: p1 has 11 words, cap is 8');
+  });
+
+  it('computes the cap from the budget share with a 60% and number floor', () => {
+    expect(catchUpLineCap('alpha bravo charlie delta echo foxtrot golf hotel india juliet', 10, 5, 20)).toBe(6);
+    expect(catchUpLineCap('14 5 nine', 3, 1, 20)).toBe(3);
+    expect(catchUpLineCap('one two three four five', 5, 20, 10)).toBe(5);
+    const words = Array.from({ length: 24 }, (_, index) => 'word' + index).join(' ');
+    const points: CatchUpPoint[] = [{ id: 'p3', text: words, must: true, words: 24, cap: 18 }];
+    const failure = inspectCatchUp(cand([['p3', words]]), ledger(points), points, 20);
+    expect(failure?.message).toBe('budget: p3 has 24 words, cap is 18');
   });
 });
 
@@ -64,7 +76,8 @@ describe('verifyCatchUp line length (c)', () => {
 
   it('fails a line longer than its original', () => {
     const longer = cand([['p1', 'We cut the steps from fourteen to five for the team today now.']], ['p2']);
-    expect(verifyCatchUp(longer, ledger(), base, 20)).toBe('line-length');
+    const points: CatchUpPoint[] = [{ ...base[0], cap: 15 }];
+    expect(verifyCatchUp(cand([['p1', longer.lines[0].text]]), ledger(points), points, 20)).toBe('line-length');
   });
 
   it('passes a 23-word line when the original is 30 words', () => {
@@ -178,11 +191,15 @@ describe('verifyCatchUp overlap (g)', () => {
 
 describe('selectCatchUp', () => {
   it('picks the passing candidate closest to the budget', () => {
-    const near = cand([['p1', base[0].text]], ['p2']);
+    const near = cand([['p1', 'We cut the steps from fourteen to five.']], ['p2']);
+    const passing = cand([
+      ['p1', 'We cut the steps from fourteen to five.'],
+      ['p2', 'Support team wrote down every step a new customer.'],
+    ]);
     const invalid = cand([['p2', 'Support team wrote down every step a new customer.']]);
-    const result = selectCatchUp([near, good, invalid], ledger(), base, 20);
+    const result = selectCatchUp([near, passing, invalid], ledger(), base, 20);
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.words).toBe(20);
+    if (result.ok) expect(result.words).toBe(17);
   });
 
   it('reports reasons when every candidate fails', () => {

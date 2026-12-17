@@ -16,7 +16,7 @@ const reply = (model: string, lines: Array<[string, string]>, totalMs = 10, outp
 const P3_ORIGINAL = 'We cut the steps from fourteen to five and the time from nine days to two and the team agreed.';
 const P4_ORIGINAL = 'The support team wrote down every step a new customer had to take today.';
 const P3_SHORT = 'We cut the steps from fourteen to five and the time from nine days to two agreed.';
-const P4_SHORT = 'The support team wrote down every step a customer had to take today.';
+const P4_SHORT = 'The support team wrote down every step a customer had to take.';
 
 describe('catch-up applying', () => {
   it('selects the closest passing candidate, logs each call, applies it and tracks the new wording', async () => {
@@ -31,7 +31,7 @@ describe('catch-up applying', () => {
     let calls = 0;
     const candidates = [
       reply('mA', [['p3', P3_SHORT], ['p4', 'The support team wrote down every step today.']], 10, 5),
-      reply('mB', [['p3', P3_SHORT], ['p4', 'The support team wrote down every step a customer take today.']], 20, 10),
+      reply('mB', [['p3', P3_SHORT], ['p4', P4_SHORT]], 20, 10),
       reply('mC', [['p3', P3_SHORT], ['p4', P4_SHORT]], 30, 15),
     ];
     const session = new Session(points, 16, {

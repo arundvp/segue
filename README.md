@@ -103,10 +103,13 @@ reaches zero.
   silence after credit.
 - **Scheduler and catch-up** (`src/planner.ts`, `src/catchup*.ts`): plain code
   keeps script order and drops optional points from the end until the planned
-  words fit. When the speaker is behind, the model can write shortened lines
-  for three parallel candidates; the verifier checks every candidate and one
-  repair call is made if all three fail. A 4-second timeout falls back to the
-  plain-code schedule.
+  words fit. When the speaker is behind, plain code first applies that plan
+  within 35% of the budget and gives each remaining line its own word cap.
+  The model writes three parallel candidate sets; passing lines are accepted,
+  failed lines keep their original text, and one repair call asks for the
+  failed lines only. If the accepted set is still over budget, optional lines
+  are dropped from the end. A 4-second timeout falls back to the plain-code
+  schedule.
 - **Bridge** (`src/planner.ts` + `server/`): after three seconds off script, the
   model writes one sentence of at most 22 words connecting the last spoken line
   to the next point. The verifier rejects too-long sentences, trailing dashes,
@@ -156,8 +159,9 @@ recorded in [`results-live.md`](results-live.md).
   Nexus plan key used for development answers 403 "This endpoint is not
   included", so the setting is present but unusable there.
 - **The model writes text only.** It writes bridge sentences and catch-up
-  candidates; plain code decides whether a rewrite is shown. If no catch-up
-  candidate passes, optional points are dropped to fit the time.
+  lines within caps supplied by plain code; plain code decides whether a
+  rewrite is shown. If no catch-up line passes, optional points are dropped
+  to fit the time.
 - **A bridge or rewrite can be rejected.** The verifier reports the specific
   reason in Activity and keeps the original script on screen.
 - **The server holds your key.** A public deployment is gated by `ACCESS_CODE`,

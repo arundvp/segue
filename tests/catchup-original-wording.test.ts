@@ -5,7 +5,7 @@ import type { CatchUpReply } from '../src/planner';
 const P3_ORIGINAL = 'We cut the steps from fourteen to five and the time from nine days to two and the team agreed.';
 const P4_ORIGINAL = 'The support team wrote down every step a new customer had to take today.';
 const P3_SHORT = 'We cut the steps from fourteen to five and the time from nine days to two agreed.';
-const P4_SHORT = 'The support team wrote down every step a customer had to take today.';
+const P4_SHORT = 'The support team wrote down every step a customer had to take.';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 

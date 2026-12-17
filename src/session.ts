@@ -92,8 +92,10 @@ export class Session extends SessionBase {
       return;
     }
     const request = catchUpRequest(this.ledger, this.order, this.frozen, this.originals);
+    if (request.dropIds.length > 0) {
+      this.applyCatchUp({ lines: [], drops: [] }, request.eligible, request.dropIds);
+    }
     if (request.eligible.length === 0) {
-      this.applyCatchUp({ lines: [], drops: [] }, [], request.dropIds);
       return;
     }
     this.lastCatchUpAt = this.nowMs();
@@ -126,7 +128,7 @@ export class Session extends SessionBase {
         this.addEvent('catch-up timed out, used plain plan');
         log(JSON.stringify({ message: 'catch-up timed out, used plain plan' }));
       } else if (result.ok) {
-        const applied = this.applyCatchUp(result.candidate, request.eligible, request.dropIds);
+        const applied = this.applyCatchUp(result.candidate, request.eligible, request.dropIds, request.budget);
         this.model = result.reply?.model ?? '';
         this.rewriteMs = result.reply?.totalMs ?? 0;
         this.caughtUpMs = Math.round(this.nowMs() - started);
@@ -147,16 +149,24 @@ export class Session extends SessionBase {
     }
   }
 
-  private applyCatchUp(candidate: CatchUpCandidate, eligible: CatchUpPoint[], dropIds: string[]): { shortened: number; lines: Array<{ id: string; text: string }>; dropped: string[] } {
+  private applyCatchUp(
+    candidate: CatchUpCandidate,
+    eligible: CatchUpPoint[],
+    dropIds: string[],
+    budget?: number,
+  ): { shortened: number; lines: Array<{ id: string; text: string }>; dropped: string[] } {
     const oldScript = this.script;
     const oldPosition = this.align.position;
     const frozenIds = currentFrozenIds(this.ledger, this.order);
-    const result = applyCatchUpToLedger(this.ledger, eligible, candidate, this.originals, frozenIds, dropIds);
+    const result = applyCatchUpToLedger(this.ledger, eligible, candidate, this.originals, frozenIds, dropIds, budget);
     this.ledger = setFrozenLines(result.ledger, result.frozen);
     this.order = result.orderIds;
     this.frozen = result.frozen;
     for (const id of result.shortened) {
       this.shortened.add(id);
+    }
+    for (const id of result.dropped) {
+      this.shortened.delete(id);
     }
     const snapshot = this.coverage.snapshot();
     const matching = matchingPoints(this.ledger, this.originals);

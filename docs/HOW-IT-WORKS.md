@@ -11,10 +11,10 @@ write text. Every threshold below is read from the current source code.
 | Script order, Frozen lines, point statuses, clock, measured pace and script state | Plain code (`src/ledger.ts`, `src/session*.ts`, `src/planner.ts`) |
 | Matching heard words, fuzzy matching, numbers, 70% credit and finish rules | Plain code (`src/aligner.ts`, `src/numbers.ts`, `src/coverage.ts`) |
 | Reserving time for must-say points and dropping optional points | Plain code (`src/must-say-guard.ts`, `src/planner.ts`) |
-| Triggering catch-up, choosing normal or minimum mode, timeout and fallback | Plain code (`src/session.ts`, `src/catchup*.ts`) |
+| Triggering catch-up, plain-plan drops, per-line caps, timeout and fallback | Plain code (`src/session.ts`, `src/catchup*.ts`) |
 | Checking every bridge and catch-up candidate before display | Plain code (`src/verifier.ts`, `src/catchup-verify.ts`) |
 | Writing one bridge sentence | Model, as text only (`src/planner.ts` prompt) |
-| Writing shortened catch-up lines or optional drops | Model, as text only (`src/planner.ts` prompt) |
+| Writing shortened catch-up lines within their caps | Model, as text only (`src/planner.ts` prompt) |
 | Showing, rejecting, dropping or applying anything | Plain code, never the model |
 
 The model never changes the ledger, the clock or a point status. It receives a
@@ -116,16 +116,22 @@ The prompt asks for at most **22 words**, and the verifier enforces these rules:
 
 ### Catch-up checks
 
-`inspectCatchUp` in `src/catchup-verify.ts` checks candidates in this order:
-structure, budget/minimum line limit, line length, numbers, names, negation,
-coverage and sentence. `MINIMUM_BUDGET = 10` switches from normal mode to
-minimum mode; `MINIMUM_RATIO = 0.6`.
+Before the model is called, plain code applies the plan: it drops optional
+points from the end until the remaining after-Frozen words are within
+**35%** of the budget (`CATCH_UP_PLAN_OVER_BUDGET = 0.35`). With a budget
+under **10** (`MINIMUM_BUDGET = 10`) it drops every optional point after
+Frozen. Each remaining point then gets its own cap:
+`min(original words, max(floor(original words × budget / total words),
+ceil(original words × 0.6), distinct number tokens))`. The prompt lists each
+line as `p3 | max 18 words | text` and asks for one rewritten line per id
+within its cap. `inspectCatchUp` in `src/catchup-verify.ts` checks candidates
+in this order: structure, per-line cap, line length, numbers, names, negation,
+coverage and sentence.
 
 | Check | Current rule | Example rejected |
 | --- | --- | --- |
 | Structure | No unknown ids, no already-said points, no duplicates, no must-say point dropped, and every must-say point appears once | `drop| p3` when `p3` is must-say |
-| Budget (normal mode, budget ≥ 10) | Total words at or under the budget and at least **60%** of the budget | A 50-word candidate for a 30-word budget, or 15 words for 30 |
-| Minimum mode line limit (budget < 10) | Each line between `minimumLineFloor` (distinct number tokens, ignoring word-form `one`, `first`, `second`) and `minimumLineLimit = max(floor(original words × 0.6), floor)` | A 10-word line reduced to 7 words when the limit is 6 |
+| Per-line cap | Each line is at or under its cap; the cap uses the budget share rounded down, with a **60%** floor and a floor for distinct number tokens (`one`, `first`, `second` ignored as words) | `p3` with a cap of 18 returned at 24 words: `budget: p3 has 24 words, cap is 18` |
 | Line length | No line may be longer than its original point's word count | A 13-word rewrite of a 12-word point |
 | Numbers | Every number in the original must remain, and no new number may be added; word-form `one`, `first` and `second` are ignored here, while digits such as `1`, `1st` and `2nd` still count | Changing `fourteen` to `forty`, dropping `nine`, or adding `2026` |
 | Names | No capitalised word after the first that is absent from the original | Adding `Priya` to a point that did not name her |
@@ -133,8 +139,12 @@ minimum mode; `MINIMUM_RATIO = 0.6`.
 | Coverage | At least **50%** of the rewrite's non-common words must come from the original (`kept.length * 2 >= lineWords.length`) | Replacing the original content words with a different plan |
 | Sentence | No semicolon; at least **8 words**; keeps at least **65%** of the original's non-common words | `Fourteen to five; nine days to two; security check not removed.` |
 
-Normal mode selects the passing candidate whose total word count is closest to
-the budget. If all three candidates fail, one repair call is made with the
-failure messages; if that fails, or the whole attempt exceeds **4 seconds**,
-the plain-code schedule is used. Every threshold here is the current value in
-the source files named above.
+The three parallel candidates are evaluated line by line. Passing lines are
+accepted (the longest passing line within its cap wins for each id); a line
+that fails keeps its original text. If any lines failed, one repair call asks
+for those failed lines only and quotes the failure, for example
+`budget: p3 has 24 words, cap is 18`. If the accepted set still exceeds the
+budget, optional lines are dropped from the end until it fits. If no line
+passes, or the whole attempt exceeds **4 seconds**, the plain-code schedule is
+used. Every threshold here is the current value in the source files named
+above.

@@ -14,19 +14,19 @@ const points: CatchUpPoint[] = [
 ];
 
 describe('buildCatchUpPrompt', () => {
-  it('includes the points, flags, word counts, budget and output format', () => {
+  it('lists each point with its cap and asks for one rewritten line per id', () => {
     const prompt = buildCatchUpPrompt(points, 30);
-    expect(prompt).toContain('Word budget: 30 words total.');
-    expect(prompt).toContain('p3 | must-say | 8 | We cut the steps from fourteen to five.');
-    expect(prompt).toContain('p4 | optional | 7 | The support team wrote down every step.');
+    expect(prompt).toContain('p3 | max 8 words | We cut the steps from fourteen to five.');
+    expect(prompt).toContain('p4 | max 7 words | The support team wrote down every step.');
+    expect(prompt).toContain('Reply with one rewritten line per id, each within its cap:');
     expect(prompt).toContain('p3| shortened sentence');
-    expect(prompt).toContain('drop| p5');
     expect(prompt).toContain("Keep the speaker's own words where possible.");
     expect(prompt).toContain('Keep every number and name from the original point.');
     expect(prompt).toContain('Never add facts, names or numbers.');
-    expect(prompt).toContain('Each line must be no longer than its original point.');
-    expect(prompt).toContain('The total words across shortened lines must be at or under the budget.');
+    expect(prompt).toContain('Each line must be at or under its stated word cap.');
     expect(prompt).toContain('Never drop a must-say point.');
+    expect(prompt).not.toContain('Word budget:');
+    expect(prompt).not.toContain('drop| p5');
   });
 });
 
@@ -65,7 +65,7 @@ describe('requestCatchUpCandidate', () => {
     }) as unknown as typeof fetch;
     vi.stubGlobal('fetch', fake);
     const reply = await requestCatchUpCandidate({ points, budget: 20 });
-    expect(sent).toContain('Word budget: 20 words total.');
+    expect(sent).toContain('p3 | max 8 words | We cut the steps from fourteen to five.');
     expect(reply.candidate.lines).toEqual([{ id: 'p3', text: 'We cut steps from fourteen to five.' }]);
     expect(reply.candidate.drops).toEqual(['p4']);
     expect(reply.model).toBe('test-model');
@@ -82,10 +82,9 @@ describe('tokensPerSecond', () => {
   });
 });
 describe('buildCatchUpPrompt minimum mode', () => {
-  it('asks for at most 12 words per line and omits the total budget rule', () => {
+  it('uses the same per-line cap format for a small budget', () => {
     const prompt = buildCatchUpPrompt(points, 5);
-    expect(prompt).toContain('Minimum mode');
-    expect(prompt).toContain('At most 60% of the original point');
+    expect(prompt).toContain('p3 | max 5 words | We cut the steps from fourteen to five.');
     expect(prompt).not.toContain('Word budget:');
   });
 });

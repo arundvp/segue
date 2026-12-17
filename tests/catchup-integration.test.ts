@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Session } from '../src/session';
 import type { BridgeOutcome, CatchUpReply } from '../src/planner';
 import type { CatchUpPoint } from '../src/verifier';
+import { stubCatchUpReply } from '../scripts/catchup-bench';
 
 const fixture = (id: string) =>
   JSON.parse(
@@ -19,19 +20,7 @@ const bridge: BridgeOutcome = {
 };
 
 function stubCandidate(input: { points: CatchUpPoint[]; budget: number }): CatchUpReply {
-  const must = input.points.filter((point) => point.must);
-  const optional = input.points.filter((point) => !point.must);
-  const lines: Array<{ id: string; text: string }> = must.map((point) => ({ id: point.id, text: point.text }));
-  let total = must.reduce((sum, point) => sum + point.words, 0);
-  for (const point of optional) {
-    if (total + point.words <= input.budget) {
-      lines.push({ id: point.id, text: point.text });
-      total += point.words;
-    }
-  }
-  const kept = new Set(lines.map((line) => line.id));
-  const drops = input.points.filter((point) => !kept.has(point.id)).map((point) => point.id);
-  return { candidate: { lines, drops }, model: 'stub', ttftMs: 1, totalMs: 2, outputTokens: 10 };
+  return stubCatchUpReply(input);
 }
 
 describe('catch-up integration over every fixture slow variant', () => {

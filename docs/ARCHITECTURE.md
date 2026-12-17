@@ -61,46 +61,48 @@ sequenceDiagram
   participant UI as Prompter screen
   Session->>Session: measure pace, check trigger
   Note over Session: ON_SCRIPT, pace measured,<br/>after-Frozen words > budget x 1.1,<br/>minimum-gap and cooldown rules
-  Session->>CatchUp: request catch-up (budget, mode)
-  CatchUp->>API: 3 candidate requests in parallel
+  Session->>CatchUp: request catch-up (budget, plain-plan drops, per-line caps)
+  CatchUp->>Session: apply plain-plan drops before any model call
+  CatchUp->>API: 3 candidate requests in parallel (one line per id, within cap)
   API->>FW: chat completions (model auto)
   FW-->>API: text, served model, timings
   API-->>CatchUp: 3 replies
-  CatchUp->>Verify: structure, budget, line length,<br/>numbers, names, negation, coverage, sentence
-  Verify-->>CatchUp: pass or first failure
-  alt a candidate passes
-    CatchUp-->>Session: closest passing candidate to budget
-  else all three fail
-    CatchUp->>API: one repair call with failure messages
+  CatchUp->>Verify: per-line checks (cap, line length,<br/>numbers, names, negation, coverage, sentence)
+  Verify-->>CatchUp: passing lines and failures
+  alt at least one line passed
+    CatchUp-->>Session: passing shortened lines; failed lines keep original text
+  end
+  alt any lines failed
+    CatchUp->>API: one repair call for failed lines only, quoting cap and count
     API->>FW: chat completions (model auto)
     FW-->>API: corrected reply
     API-->>CatchUp: reply
-    CatchUp->>Verify: verify repair
-    alt repair passes
-      Verify-->>CatchUp: pass
-      CatchUp-->>Session: repaired candidate
-    else repair fails or 4 s timeout
-      Verify-->>CatchUp: failure
-      CatchUp-->>Session: plain-code schedule fallback
-    end
+    CatchUp->>Verify: verify repair lines
+    Verify-->>CatchUp: additional passing lines
   end
-  Session->>Session: apply lines and drops, rebuild aligner and coverage
+  alt no line passed or 4 s timeout
+    CatchUp-->>Session: plain-code schedule fallback
+  end
+  Session->>Session: apply lines, drop optional lines from the end if still over budget,<br/>rebuild aligner and coverage
   Session-->>UI: Shortened to fit, dropped lines, Activity
 ```
 
 Catch-up starts only when the speaker is `ON_SCRIPT`, pace has been measured,
 and words after the Frozen lines exceed the after-Frozen budget by more than
-10%, subject to the minimum-gap and cooldown rules. In normal mode the app asks
-the model for three candidates in parallel; in minimum mode it drops optional
-points in code and asks for each must-say point shortened to at most 60% of its
-words. Every candidate is checked by plain code for structure, budget, line
-length, numbers, names, negation, coverage and sentence quality before
-anything is shown. If all three fail, Segue makes one repair call that quotes
-the failures, otherwise it selects the passing candidate whose total word
-count is closest to the budget. A 4-second timeout covers the whole attempt;
-if no verified rewrite is ready, the app falls back to the plain-code schedule.
-Applied lines replace the planned text, drops stay dropped, and the aligner
-and coverage counter are rebuilt from the text now on screen. The screen marks
+10%, subject to the minimum-gap and cooldown rules. Plain code first drops
+optional points from the end until the remaining lines are within 35% of the
+budget, then gives every remaining line its own cap based on its share of the
+remaining words, with a 60% floor and a floor for its numbers. The model is
+asked for three candidates in parallel, one rewritten line per id within its
+cap. Every returned line is checked by plain code for cap, line length,
+numbers, names, negation, coverage and sentence quality. Passing lines are
+accepted; failed lines keep their original text. If any failed, Segue makes
+one repair call for those failed lines only, quoting the cap and count. If the
+accepted set still exceeds the budget, optional lines are dropped from the end
+until it fits. A 4-second timeout covers the whole attempt; if no line passes
+or the timeout expires, the app falls back to the plain-code schedule. Applied
+lines replace the planned text, drops stay dropped, and the aligner and
+coverage counter are rebuilt from the text now on screen. The screen marks
 shortened lines with `Shortened to fit`, explains dropped lines, and records
 the result in Activity; the model writes text, never the decision.
 

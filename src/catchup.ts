@@ -1,7 +1,9 @@
 import { countWords, markDropped, setPointText, pendingPoints, type Ledger, type Point } from './ledger.ts';
 import { initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
-import { catchUpMode, type CatchUpCandidate, type CatchUpMode, type CatchUpPoint } from './verifier.ts';
+import { catchUpLineCap, catchUpMode, type CatchUpCandidate, type CatchUpMode, type CatchUpPoint } from './verifier.ts';
 import { FROZEN_COUNT } from './view.ts';
+
+export const CATCH_UP_PLAN_OVER_BUDGET = 0.35;
 
 export function currentFrozenIds(ledger: Ledger, order: string[]): string[] {
   const pending = pendingPoints(ledger);
@@ -53,33 +55,52 @@ export function applyCatchUpToLedger(
   originals: Map<string, string>,
   frozenIds: string[],
   dropIds: string[] = [],
+  budget?: number,
 ): { ledger: Ledger; orderIds: string[]; frozen: string[]; shortened: string[]; lines: Array<{ id: string; text: string }>; dropped: string[] } {
   let next = ledger;
   const lineById = new Map(candidate.lines.map((line) => [line.id, line.text]));
-  const kept = eligible.filter((point) => lineById.has(point.id));
-  const keptIds = new Set(kept.map((point) => point.id));
   const dropped: string[] = [];
+  const droppedIds = new Set<string>();
   for (const id of dropIds) {
     next = markDropped(next, id, 'catch-up');
     dropped.push(id);
-  }
-  for (const point of eligible) {
-    if (!keptIds.has(point.id)) {
-      next = markDropped(next, point.id, 'catch-up');
-      dropped.push(point.id);
-    }
+    droppedIds.add(id);
   }
   const shortened: string[] = [];
   const lines: Array<{ id: string; text: string }> = [];
-  for (const point of kept) {
-    const text = lineById.get(point.id)!;
+  for (const point of eligible) {
+    if (droppedIds.has(point.id)) continue;
+    const text = lineById.get(point.id);
+    if (text === undefined) continue;
+    const current = next.points.find((candidatePoint) => candidatePoint.id === point.id)?.text ?? point.text;
+    if (text === current) continue;
     if (!originals.has(point.id)) originals.set(point.id, point.text);
     next = setPointText(next, point.id, text);
     shortened.push(point.id);
     lines.push({ id: point.id, text });
   }
+  if (budget !== undefined) {
+    const remaining = eligible.filter((point) => !droppedIds.has(point.id));
+    let total = remaining.reduce((sum, point) => {
+      const current = next.points.find((candidatePoint) => candidatePoint.id === point.id)?.text ?? point.text;
+      return sum + countWords(current);
+    }, 0);
+    for (let index = remaining.length - 1; index >= 0 && total > budget; index -= 1) {
+      const point = remaining[index];
+      if (point.must || droppedIds.has(point.id)) continue;
+      const current = next.points.find((candidatePoint) => candidatePoint.id === point.id)?.text ?? point.text;
+      total -= countWords(current);
+      next = markDropped(next, point.id, 'catch-up');
+      droppedIds.add(point.id);
+      dropped.push(point.id);
+      const shortenedIndex = shortened.indexOf(point.id);
+      if (shortenedIndex >= 0) shortened.splice(shortenedIndex, 1);
+      const lineIndex = lines.findIndex((line) => line.id === point.id);
+      if (lineIndex >= 0) lines.splice(lineIndex, 1);
+    }
+  }
   const frozen = frozenIds.map((id) => next.points.find((point) => point.id === id)?.text ?? '');
-  const orderIds = [...frozenIds, ...kept.map((point) => point.id)];
+  const orderIds = [...frozenIds, ...eligible.filter((point) => !droppedIds.has(point.id)).map((point) => point.id)];
   return { ledger: next, orderIds, frozen, shortened, lines, dropped: [...new Set(dropped)] };
 }
 
@@ -106,12 +127,31 @@ export function catchUpRequest(
   const frozenTexts = displayedFrozenTexts(ledger, order, frozen);
   const budget = afterFrozenBudget(ledger, frozenTexts);
   const mode = catchUpMode(budget);
-  const modelPoints = mode === 'minimum' ? allPoints.filter((point) => point.must) : allPoints;
-  const eligible = catchUpPoints(modelPoints, originals);
-  const dropIds = mode === 'minimum'
-    ? allPoints.filter((point) => !point.must).map((point) => point.id)
-    : [];
-  return { eligible, dropIds, budget, mode };
+  const allEligible = catchUpPoints(allPoints, originals);
+  const dropIds: string[] = [];
+  if (mode === 'minimum') {
+    for (const point of allEligible) {
+      if (!point.must) dropIds.push(point.id);
+    }
+  } else {
+    let total = allEligible.reduce((sum, point) => sum + point.words, 0);
+    const limit = budget * (1 + CATCH_UP_PLAN_OVER_BUDGET);
+    for (let index = allEligible.length - 1; index >= 0 && total > limit; index -= 1) {
+      const point = allEligible[index];
+      if (point.must) continue;
+      dropIds.push(point.id);
+      total -= point.words;
+    }
+  }
+  const dropped = new Set(dropIds);
+  const remainingPoints = allPoints.filter((point) => !dropped.has(point.id));
+  const remaining = catchUpPoints(remainingPoints, originals);
+  const total = remaining.reduce((sum, point) => sum + point.words, 0);
+  const eligible = remaining.map((point) => ({
+    ...point,
+    cap: catchUpLineCap(point.text, point.words, budget, total),
+  }));
+  return { eligible, dropIds: [...new Set(dropIds)], budget, mode };
 }
 export function catchUpAppliedEvent(
   mode: string,

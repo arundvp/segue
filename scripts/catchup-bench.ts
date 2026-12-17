@@ -1,8 +1,10 @@
 import { countWords, type Ledger, type PointInput } from '../src/ledger.ts';
 import { Session } from '../src/session.ts';
 import { tokensPerSecond, type BridgeOutcome, type CatchUpReply } from '../src/planner.ts';
+import { isCommon, normalize } from '../src/aligner.ts';
+import { numberKey } from '../src/numbers.ts';
 import {
-  catchUpMode, catchUpWords, checkStructure, hasNegation, minimumLineFloor, minimumLineLimit, namesAllowed, numbersMatch, overlapEnough, sentenceAllowed,
+  catchUpCapFor, checkStructure, hasNegation, inspectCatchUpLine, namesAllowed, numbersMatch, overlapEnough, sentenceAllowed,
   type CatchUpPoint,
 } from '../src/verifier.ts';
 
@@ -48,19 +50,34 @@ export interface CatchUpScenarioDeps {
 }
 
 export function stubCatchUpReply(input: { points: CatchUpPoint[]; budget: number }): CatchUpReply {
-  const must = input.points.filter((point) => point.must);
-  const optional = input.points.filter((point) => !point.must);
-  const lines = must.map((point) => ({ id: point.id, text: point.text }));
-  let total = must.reduce((sum, point) => sum + point.words, 0);
-  for (const point of optional) {
-    if (total + point.words <= input.budget) {
-      lines.push({ id: point.id, text: point.text });
-      total += point.words;
-    }
+  const lines: Array<{ id: string; text: string }> = [];
+  for (const point of input.points) {
+    const cap = catchUpCapFor(point, input.points, input.budget);
+    const shortened = shortenForStub(point, input.points, input.budget, cap);
+    if (shortened !== null) lines.push({ id: point.id, text: shortened });
+    else if (point.must) lines.push({ id: point.id, text: point.text });
   }
-  const kept = new Set(lines.map((line) => line.id));
-  const drops = input.points.filter((point) => !kept.has(point.id)).map((point) => point.id);
-  return { candidate: { lines, drops }, model: 'stub', ttftMs: 0, totalMs: 0, outputTokens: 0 };
+  return { candidate: { lines, drops: [] }, model: 'stub', ttftMs: 0, totalMs: 0, outputTokens: 0 };
+}
+
+function shortenForStub(point: CatchUpPoint, points: CatchUpPoint[], budget: number, cap: number): string | null {
+  const words = point.text.split(/\s+/).filter(Boolean);
+  if (words.length <= cap) return point.text;
+  if (cap < 8) return null;
+  const kept = new Set<number>();
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index];
+    if (index === 0 || numberKey(word) !== null || hasNegation(word)) kept.add(index);
+  }
+  for (let index = 0; index < words.length && kept.size < cap; index += 1) {
+    if (!isCommon(normalize(words[index]))) kept.add(index);
+  }
+  for (let index = 0; index < words.length && kept.size < 8; index += 1) kept.add(index);
+  if (kept.size > cap) return null;
+  const text = words.filter((_, index) => kept.has(index)).join(' ');
+  if (inspectCatchUpLine(point, { id: point.id, text }, budget, points) === null) return text;
+  const prefix = words.slice(0, cap).join(' ');
+  return inspectCatchUpLine(point, { id: point.id, text: prefix }, budget, points) === null ? prefix : null;
 }
 
 export function checkCatchUpCandidate(
@@ -72,19 +89,13 @@ export function checkCatchUpCandidate(
   const byId = new Map(points.map((point) => [point.id, point]));
   const lines = candidate.lines.filter((line) => byId.has(line.id));
   const known = lines.length === candidate.lines.length;
-  const total = catchUpWords(candidate);
   const original = (id: string): string => byId.get(id)!.text;
-  const minimum = catchUpMode(budget) === 'minimum';
   return {
     structure: checkStructure(candidate, ledger, points) === 'pass',
-    budget: minimum
-      ? lines.every((line) => {
-          const text = original(line.id);
-          const words = countWords(line.text);
-          return words >= minimumLineFloor(text) && words <= minimumLineLimit(text);
-        })
-      : total <= budget && total >= budget * 0.6,
-    'line-length': known && lines.every((line) => countWords(line.text) <= countWords(original(line.id)) && countWords(line.text) <= 22),
+    budget: known && lines.length > 0 && lines.every((line) =>
+      countWords(line.text) <= catchUpCapFor(byId.get(line.id)!, points, budget),
+    ),
+    'line-length': known && lines.every((line) => countWords(line.text) <= countWords(original(line.id))),
     numbers: known && lines.every((line) => numbersMatch(original(line.id), line.text)),
     names: known && lines.every((line) => namesAllowed(original(line.id), line.text)),
     negation: known && lines.every((line) => !hasNegation(original(line.id)) || hasNegation(line.text)),

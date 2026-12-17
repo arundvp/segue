@@ -10,8 +10,8 @@ const cand = (lines: Array<[string, string]>): CatchUpCandidate => ({
 const ledger = (points: CatchUpPoint[]) =>
   createLedger(points.map(({ id, text, must }) => ({ id, text, must })), 60);
 
-describe('verifyCatchUp minimum mode (budget under 10)', () => {
-  it('replaces the budget check with at most 60% of the original words', () => {
+describe('verifyCatchUp with a very small budget', () => {
+  it('uses the per-line cap with the 60% floor', () => {
     const points: CatchUpPoint[] = [
       {
         id: 'p1',
@@ -24,7 +24,7 @@ describe('verifyCatchUp minimum mode (budget under 10)', () => {
     expect(verifyCatchUp(candidate, ledger(points), points, 5)).toBe('pass');
   });
 
-  it('fails a line longer than 60% of the original', () => {
+  it('fails a line longer than its cap', () => {
     const points: CatchUpPoint[] = [
       {
         id: 'p1',
@@ -34,12 +34,12 @@ describe('verifyCatchUp minimum mode (budget under 10)', () => {
       },
     ];
     const candidate = cand([['p1', points[0].text]]);
-    expect(verifyCatchUp(candidate, ledger(points), points, 5)).toBe('line-limit');
+    expect(verifyCatchUp(candidate, ledger(points), points, 5)).toBe('budget');
   });
 
   it('never allows fewer words than needed to keep every number', () => {
     const points: CatchUpPoint[] = [{ id: 'p1', text: '14 5 nine', must: true, words: 3 }];
     const candidate = cand([['p1', '14 5']]);
-    expect(verifyCatchUp(candidate, ledger(points), points, 5)).toBe('line-limit');
+    expect(verifyCatchUp(candidate, ledger(points), points, 5)).toBe('numbers');
   });
 });

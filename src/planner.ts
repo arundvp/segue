@@ -1,5 +1,5 @@
 import { countWords, pendingPoints, wordBudget, type Ledger } from './ledger.ts';
-import { checkBridge, MINIMUM_BUDGET, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
+import { checkBridge, withCatchUpCaps, type CatchUpCandidate, type CatchUpPoint, type Schedule } from './verifier.ts';
 import { apiFetch } from './api.ts';
 import { remainingCapacityWords } from './projection.ts';
 
@@ -136,47 +136,27 @@ export interface CatchUpReply {
 }
 
 export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number, failures: string[] = []): string {
+  const capped = withCatchUpCaps(points, budget);
   const repair = failures.length > 0
     ? [
-        'A previous attempt failed verification:',
+        'A previous attempt failed verification for these lines:',
         ...failures.map((failure) => '- ' + failure),
-        'Return a corrected set that fixes every failure above.',
+        'Return corrected lines for the failed points only, each within its cap.',
       ]
     : [];
-  if (budget < MINIMUM_BUDGET) {
-    return [
-      'Shorten each must-say teleprompter point so the speaker can catch up to the clock.',
-      'Minimum mode: optional points are dropped by plain code.',
-      'Points (id | must-say | words | text):',
-      ...points.map((point) => point.id + ' | ' + (point.must ? 'must-say' : 'optional') + ' | ' + point.words + ' | ' + point.text),
-      'Reply with one line per point in this form:',
-      'p3| shortened sentence',
-      'Rules:',
-      '- Keep the speaker\'s own words where possible.',
-      '- Keep every number and name from the original point.',
-      '- Never add facts, names or numbers.',
-      '- Write a full spoken sentence, with no semicolons.',
-      '- At most 60% of the original point\'s words, and never fewer words than needed to keep every number.',
-      '- Never drop a must-say point.',
-      '- Reply with the lines only.',
-      ...repair,
-    ].join('\n');
-  }
   return [
     'Shorten the remaining teleprompter points so the speaker can catch up to the clock.',
-    'Word budget: ' + budget + ' words total.',
-    'Points (id | must-say | words | text):',
-    ...points.map((point) => point.id + ' | ' + (point.must ? 'must-say' : 'optional') + ' | ' + point.words + ' | ' + point.text),
-    'Reply with one line per point in one of these forms:',
+    'Points (id | cap | text):',
+    ...capped.map((point) => point.id + ' | max ' + point.cap + ' words | ' + point.text),
+    'Reply with one rewritten line per id, each within its cap:',
     'p3| shortened sentence',
-    'drop| p5',
     'Rules:',
     '- Keep the speaker\'s own words where possible.',
     '- Keep every number and name from the original point.',
     '- Never add facts, names or numbers.',
     '- Write a full spoken sentence, with no semicolons.',
-    '- Each line must be no longer than its original point.',
-    '- The total words across shortened lines must be at or under the budget.',
+    '- Each line must be at or under its stated word cap.',
+    '- Use each id exactly once.',
     '- Never drop a must-say point.',
     '- Reply with the lines only.',
     ...repair,
