@@ -52,7 +52,7 @@ export function chipsFor(ledger: Ledger, order: string[]): Chip[] {
       id: point.id,
       text: point.text,
       state:
-        point.status === 'said'
+        point.credited
           ? 'said'
           : scheduled.has(point.id)
             ? 'scheduled'

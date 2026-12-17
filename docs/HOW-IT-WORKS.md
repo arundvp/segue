@@ -9,7 +9,7 @@ write text. Every threshold below is read from the current source code.
 | What happens | Who decides |
 | --- | --- |
 | Script order, Frozen lines, point statuses, clock, measured pace and script state | Plain code (`src/ledger.ts`, `src/session*.ts`, `src/planner.ts`) |
-| Matching heard words, fuzzy matching, numbers and the 60% point-completion rule | Plain code (`src/aligner.ts`, `src/numbers.ts`, `src/coverage.ts`) |
+| Matching heard words, fuzzy matching, numbers, 70% credit and finish rules | Plain code (`src/aligner.ts`, `src/numbers.ts`, `src/coverage.ts`) |
 | Reserving time for must-say points and dropping optional points | Plain code (`src/must-say-guard.ts`, `src/planner.ts`) |
 | Triggering catch-up, choosing normal or minimum mode, timeout and fallback | Plain code (`src/session.ts`, `src/catchup*.ts`) |
 | Checking every bridge and catch-up candidate before display | Plain code (`src/verifier.ts`, `src/catchup-verify.ts`) |
@@ -43,12 +43,20 @@ point boundary. `UNMATCHED_LIMIT = 6` unmatched words put the session into
 skipped optional point so the screen follows the speaker. Moving from one
 point to the next in order is not a skip; Activity logs a skip only when a
 pending point was actually passed over and remains skipped for 3 seconds.
+Off-script speech is also logged only after the off-script state has held for
+3 seconds.
 
-A point counts as **said** when at least **60%** of its non-common words have
-been matched (`0.6` in `src/coverage.ts`). If a point has only common words,
-all of its words count. Words from Chrome's final sentences are also fed into
-coverage, so a point can still be credited for words that only appear in the
-final result.
+Coverage counts a word only for the point the tracker's position is inside
+when that word is heard; words heard earlier cannot pre-credit later points.
+A point is **credited** when at least **70%** of its words have been heard
+while inside it (`CREDIT_THRESHOLD = 0.7` in `src/coverage.ts`). Credited is
+what drives the must-say chip and the finish summary. A point is **finished**
+when any one of these holds: two of its last three words have been heard
+(`LAST_WORDS_WINDOW = 3`, `LAST_WORDS_NEEDED = 2`), the speaker is confirmed
+inside the next point by two consecutive non-common words, or the point is
+credited and the speaker has been silent for **1.5 seconds**. `Now` changes
+only when a point is finished. Words from Chrome's final sentences also count
+only for the point the tracker is inside when that final sentence arrives.
 
 Pace is measured over a rolling **20-second** window (`PACE_WINDOW_SEC = 20`)
 after at least **10 words** (`MIN_WORDS_FOR_PACE = 10`) and **5 seconds**

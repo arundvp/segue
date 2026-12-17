@@ -17,7 +17,7 @@ describe('Session final sentences', () => {
     expect(session.state.ledger.points[0].status).toBe('pending');
     expect(session.state.transcript).toEqual([]);
     session.addFinalSentence('alpha bravo charlie delta echo foxtrot golf hotel.');
-    expect(session.state.ledger.points[0].status).toBe('said');
+    expect(session.state.ledger.points[0].credited).toBe(true);
     expect(session.state.transcript).toEqual(['alpha bravo charlie delta echo foxtrot golf hotel.']);
   });
 
@@ -30,7 +30,7 @@ describe('Session final sentences', () => {
     expect(session.state.transcript).toEqual(['one.', 'two.', 'three.', 'four.']);
   });
 
-  it('does not advance the position tracker or record skips from final sentences', () => {
+  it('does not pre-credit a later point from a final sentence while still in point 1', () => {
     const session = new Session([
       { id: 'p1', text: 'alpha beta', must: true },
       { id: 'p2', text: 'gamma delta', must: true },
@@ -38,6 +38,7 @@ describe('Session final sentences', () => {
     session.addFinalSentence('gamma delta.');
     expect(session.state.ledger.state).toBe('ON_SCRIPT');
     expect(session.state.missed).toEqual([]);
-    expect(session.state.ledger.points[1].status).toBe('said');
+    expect(session.state.ledger.points[1].credited).toBe(false);
+    expect(session.state.ledger.points[1].status).toBe('pending');
   });
 });

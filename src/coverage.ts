@@ -1,15 +1,20 @@
 import { fuzzyMatch, isCommon, normalize, type ScriptWord } from './aligner.ts';
 import type { Ledger } from './ledger.ts';
 
+export const CREDIT_THRESHOLD = 0.7;
+export const LAST_WORDS_WINDOW = 3;
+export const LAST_WORDS_NEEDED = 2;
+
 export interface Completion {
-  said: string[];
+  credited: string[];
+  finished: string[];
   missing: string[];
+  said: string[];
 }
 
 export class Coverage {
   private byPoint = new Map<string, number[]>();
   private covered = new Set<number>();
-
   private script: ScriptWord[];
 
   constructor(script: ScriptWord[]) {
@@ -31,8 +36,8 @@ export class Coverage {
   }
 
   restore(snapshot: Map<string, string[]>): void {
-    for (const words of snapshot.values()) {
-      for (const word of words) this.observe(word);
+    for (const [pointId, words] of snapshot) {
+      for (const word of words) this.observe(pointId, word);
     }
   }
 
@@ -41,44 +46,58 @@ export class Coverage {
     return indices.some((index) => this.covered.has(index));
   }
 
-  observe(word: string): void {
+  coveredCount(pointId: string): number {
+    const indices = this.byPoint.get(pointId) ?? [];
+    return indices.filter((index) => this.covered.has(index)).length;
+  }
+
+  observe(pointId: string | undefined, word: string): void {
+    if (!pointId) return;
     const heard = normalize(word);
     if (!heard) return;
-    for (const indices of this.byPoint.values()) {
-      for (const index of indices) {
-        if (this.covered.has(index)) continue;
-        const scriptWord = this.script[index].word;
-        const matched = isCommon(word)
-          ? normalize(scriptWord) === heard
-          : fuzzyMatch(word, scriptWord);
-        if (matched) {
-          this.covered.add(index);
-          break;
-        }
+    const indices = this.byPoint.get(pointId) ?? [];
+    for (const index of indices) {
+      if (this.covered.has(index)) continue;
+      const scriptWord = this.script[index].word;
+      const matched = isCommon(word)
+        ? normalize(scriptWord) === heard
+        : fuzzyMatch(word, scriptWord);
+      if (matched) {
+        this.covered.add(index);
+        break;
       }
     }
   }
 
-  completion(ledger: Ledger, _alignMatched: number[] = []): Completion {
-    const said: string[] = [];
-    const missing: string[] = [];
-    const matched = (index: number): boolean => this.covered.has(index);
+  isCredited(pointId: string): boolean {
+    const indices = this.byPoint.get(pointId) ?? [];
+    if (indices.length === 0) return false;
+    return this.coveredCount(pointId) / indices.length >= CREDIT_THRESHOLD;
+  }
+
+  lastThreeHeard(pointId: string): boolean {
+    const indices = this.byPoint.get(pointId) ?? [];
+    const last = indices.slice(-LAST_WORDS_WINDOW);
+    if (last.length === 0) return false;
+    const needed = Math.min(LAST_WORDS_NEEDED, last.length);
+    return last.filter((index) => this.covered.has(index)).length >= needed;
+  }
+
+  missing(pointId: string): string[] {
+    const indices = this.byPoint.get(pointId) ?? [];
+    return indices.filter((index) => !this.covered.has(index)).map((index) => this.script[index].word);
+  }
+
+  completion(ledger: Ledger): Completion {
     const active = ledger.points.filter((point) => point.status === 'pending' || point.status === 'dropped');
-    for (const point of active) {
-      const indices = this.byPoint.get(point.id) ?? [];
-      if (indices.length === 0) continue;
-      const content = indices.filter((index) => !isCommon(this.script[index].word));
-      const pool = content.length > 0 ? content : indices;
-      const hits = pool.filter(matched).length;
-      if (pool.length > 0 && hits / pool.length >= 0.6) {
-        said.push(point.id);
-        for (const index of indices) {
-          if (!matched(index) && !missing.includes(this.script[index].word)) {
-            missing.push(this.script[index].word);
-          }
-        }
+    const credited = active.filter((point) => this.isCredited(point.id)).map((point) => point.id);
+    const finished = active.filter((point) => this.lastThreeHeard(point.id)).map((point) => point.id);
+    const missing: string[] = [];
+    for (const id of credited) {
+      for (const word of this.missing(id)) {
+        if (!missing.includes(word)) missing.push(word);
       }
     }
-    return { said, missing };
+    return { credited, finished, missing, said: credited };
   }
 }

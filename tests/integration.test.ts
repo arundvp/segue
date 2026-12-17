@@ -44,11 +44,14 @@ async function run(id: string, variant: string) {
   for (const word of words) {
     session.hear([word]);
     session.tick(60 / wpm);
+    let triggered = false;
     if (session.catchUpCount > caughtUp) {
       caughtUp = session.catchUpCount;
+      triggered = true;
       await flush();
     }
-    if (session.state.ledger.frozenLines.length > 0) break;
+    if (session.state.ledger.state !== 'ON_SCRIPT') triggered = true;
+    if (triggered) break;
   }
   return { session, talk };
 }

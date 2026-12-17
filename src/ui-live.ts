@@ -50,6 +50,9 @@ export function mountLive(onStop: () => void): LiveController {
   let skipTimer: number | null = null;
   let pendingSkipIds: string[] = [];
   let pendingSkipElapsed = 0;
+  let offTimer: number | null = null;
+  let offElapsed = 0;
+  let offLogged = false;
 
   const addActivity = (text: string, elapsedSec: number): void => {
     activity.unshift({ time: formatMinutesSeconds(elapsedSec), text });
@@ -61,10 +64,13 @@ export function mountLive(onStop: () => void): LiveController {
       lastRawState = rawState;
       console.log('[segue] state ' + rawState);
     } else if (rawState !== lastRawState) {
-      const previous = lastRawState;
       lastRawState = rawState;
       console.log('[segue] state ' + rawState);
       if (rawState === 'SKIPPED') {
+        if (offTimer !== null) {
+          window.clearTimeout(offTimer);
+          offTimer = null;
+        }
         const ids = state.ledger.points
           .filter((point) => point.dropReason === 'skip' || (point.must && state.missed.includes(point.text)))
           .map((point) => point.id);
@@ -79,7 +85,7 @@ export function mountLive(onStop: () => void): LiveController {
             const now = currentLine(latest);
             const stillSkipped = pendingSkipIds.some((id) => {
               const point = latest.ledger.points.find((candidate) => candidate.id === id);
-              return point !== undefined && point.status !== 'said' && point.text !== now;
+              return point !== undefined && !point.credited && point.text !== now;
             });
             if (stillSkipped) {
               addActivity('You skipped ahead', pendingSkipElapsed);
@@ -88,10 +94,31 @@ export function mountLive(onStop: () => void): LiveController {
             pendingSkipIds = [];
           }, 3000);
         }
-      } else if (rawState === 'ON_SCRIPT') {
-        if (previous === 'OFF_SCRIPT') addActivity('Back on script', state.ledger.elapsedSec);
       } else if (rawState === 'OFF_SCRIPT') {
-        addActivity('You went off script', state.ledger.elapsedSec);
+        offElapsed = state.ledger.elapsedSec;
+        if (offTimer !== null) window.clearTimeout(offTimer);
+        offTimer = window.setTimeout(() => {
+          offTimer = null;
+          if (!session) return;
+          if (session.state.ledger.state !== 'OFF_SCRIPT') return;
+          offLogged = true;
+          addActivity('You went off script', offElapsed);
+          render();
+        }, 3000);
+      } else if (rawState === 'ON_SCRIPT') {
+        if (offTimer !== null) {
+          window.clearTimeout(offTimer);
+          offTimer = null;
+        }
+        if (offLogged) {
+          addActivity('Back on script', state.ledger.elapsedSec);
+          offLogged = false;
+        }
+      } else {
+        if (offTimer !== null) {
+          window.clearTimeout(offTimer);
+          offTimer = null;
+        }
       }
     }
     if (state.events.length > eventCount) {
@@ -161,6 +188,10 @@ export function mountLive(onStop: () => void): LiveController {
     if (skipTimer !== null) {
       window.clearTimeout(skipTimer);
       skipTimer = null;
+    }
+    if (offTimer !== null) {
+      window.clearTimeout(offTimer);
+      offTimer = null;
     }
     pendingSkipIds = [];
     mic?.stop();
@@ -237,6 +268,7 @@ export function mountLive(onStop: () => void): LiveController {
     micStatus = '';
     quiet = 0;
     finished = false;
+    offLogged = false;
     lastCutFrom = null;
     startSpec = { points, targetSec, demoMode };
     demoLine = 0;
@@ -296,6 +328,7 @@ export function mountLive(onStop: () => void): LiveController {
     session?.stop();
     session = null;
     finished = false;
+    offLogged = false;
     lastCutFrom = null;
     startSpec = null;
     byId('live-screen').hidden = true;

@@ -40,7 +40,7 @@ flowchart LR
     mic["Microphone"] --> speech["Chrome speech recognition<br/>interim + final results"]
     speech --> source["Speech source<br/>mic.ts"]
     source --> tracker["Tracker / aligner<br/>fuzzy match, 40-word window"]
-    source --> coverage["Coverage counter<br/>final sentences"]
+    source --> coverage["Coverage counter<br/>current point words"]
     tracker --> ledger[("Ledger<br/>points, clock, pace, state")]
     coverage --> ledger
     ledger --> guard["Must-say guard<br/>reserve time for must-say"]
@@ -97,8 +97,10 @@ reaches zero.
   at most 1 for words of five letters or fewer and at most 2 for longer words.
   The position advances only when two of the last three heard words match
   consecutive script words and at least one is a non-common word. Numbers are
-  canonicalised before comparison, and a point counts as said at 60% of its
-  non-common words.
+  canonicalised before comparison. Coverage counts words only while the
+  tracker is inside that point; a point is credited at 70% and finished on two
+  of its last three words, two non-common words of the next point, or 1.5 s of
+  silence after credit.
 - **Scheduler and catch-up** (`src/planner.ts`, `src/catchup*.ts`): plain code
   keeps script order and drops optional points from the end until the planned
   words fit. When the speaker is behind, the model can write shortened lines

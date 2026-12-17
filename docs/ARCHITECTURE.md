@@ -20,7 +20,7 @@ flowchart LR
     mic["Microphone"] --> speech["Chrome speech recognition<br/>interim + final results"]
     speech --> source["Speech source<br/>mic.ts"]
     source --> tracker["Tracker / aligner<br/>fuzzy match, 40-word window"]
-    source --> coverage["Coverage counter<br/>final sentences"]
+    source --> coverage["Coverage counter<br/>current point words"]
     tracker --> ledger[("Ledger<br/>points, clock, pace, state")]
     coverage --> ledger
     ledger --> guard["Must-say guard<br/>reserve time for must-say"]
@@ -37,7 +37,8 @@ flowchart LR
 The browser captures speech through Chrome's recognizer, which emits interim
 and final text to Segue's speech source. The tracker aligns heard words against
 the script with fuzzy matching and a 40-word look-ahead window, while the
-coverage counter credits words from final sentences. Both update the ledger,
+coverage counter credits only words heard while the tracker is inside that
+point. Both update the ledger,
 which is the single source of truth for point status, clock, measured pace and
 script state. Plain code runs the must-say guard and scheduler, reserving time
 for must-say points and keeping the two Frozen lines stable. The verifier

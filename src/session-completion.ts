@@ -1,13 +1,14 @@
-import { markDropped, markSaid, setFrozenLines, type Ledger } from './ledger.ts';
+import { markCredited, markDropped, markFinished, setFrozenLines, type Ledger } from './ledger.ts';
 import type { Coverage } from './coverage.ts';
-import { frozenTexts, nextOrder } from './view.ts';
+import { frozenTexts } from './view.ts';
 
 export interface CompletionInput {
   ledger: Ledger;
   coverage: Coverage;
-  alignMatched: number[];
   order: string[];
   frozen: string[];
+  confirmedTargetId?: string;
+  silenceSec?: number;
 }
 
 export interface CompletionResult {
@@ -22,28 +23,63 @@ export function completeSession(input: CompletionInput): CompletionResult {
   let order = input.order;
   let frozen = input.frozen;
   const events: string[] = [];
-  const { said } = input.coverage.completion(ledger, input.alignMatched);
-  for (const id of said) {
-    ledger = markSaid(ledger, id);
-    const point = ledger.points.find((candidate) => candidate.id === id);
-    events.push('point said ' + id + (point ? ': ' + point.text : ''));
+
+  for (const point of ledger.points) {
+    if (point.credited) continue;
+    if (!input.coverage.isCredited(point.id)) continue;
+    ledger = markCredited(ledger, point.id);
+    events.push('point said ' + point.id + ': ' + point.text);
   }
-  if (said.length > 0) {
-    const indices = said
-      .map((id) => ledger.points.findIndex((point) => point.id === id))
-      .filter((index) => index >= 0);
-    const furthest = Math.max(...indices, -1);
+
+  const pendingBefore = ledger.points.filter((point) => point.status === 'pending');
+  const baseOrder = order.length ? order : pendingBefore.map((point) => point.id);
+  const sequence = baseOrder.filter((id) =>
+    ledger.points.some((point) => point.id === id && point.status === 'pending'),
+  );
+
+  let finishedAny = false;
+  for (const point of ledger.points) {
+    if (point.status !== 'pending' || point.finished) continue;
+    const index = sequence.indexOf(point.id);
+    const nextId = index >= 0
+      ? sequence.slice(index + 1).find((id) => {
+          const candidate = ledger.points.find((entry) => entry.id === id);
+          return candidate?.status === 'pending';
+        })
+      : undefined;
+    const lastWords = input.coverage.lastThreeHeard(point.id);
+    const nextPointConfirmed = input.confirmedTargetId !== undefined && nextId === input.confirmedTargetId;
+    const silentAndCredited = point.credited && (input.silenceSec ?? 0) >= 1.5;
+    if (lastWords || nextPointConfirmed || silentAndCredited) {
+      ledger = markFinished(ledger, point.id);
+      finishedAny = true;
+    }
+  }
+
+  let droppedAny = false;
+  if (finishedAny) {
+    const furthest = Math.max(
+      ...ledger.points
+        .map((point, index) => (point.finished ? index : -1))
+        .filter((index) => index >= 0),
+      -1,
+    );
     for (let index = 0; index < furthest; index += 1) {
       const point = ledger.points[index];
       if (point.status === 'pending' && !point.must) {
         ledger = markDropped(ledger, point.id, 'skip');
+        droppedAny = true;
       }
     }
   }
-  if (said.length > 0 && order.length > 0) {
-    order = nextOrder(order, ledger);
+
+  if ((finishedAny || droppedAny) && order.length > 0) {
+    order = order.filter((id) =>
+      ledger.points.some((point) => point.id === id && point.status === 'pending'),
+    );
     frozen = frozenTexts(order, ledger);
     ledger = setFrozenLines(ledger, frozen);
   }
+
   return { ledger, order, frozen, events };
 }

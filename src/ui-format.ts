@@ -125,8 +125,8 @@ export function allPointsCovered(state: SessionState): boolean {
 
 export function finishedSummary(state: SessionState): string {
   const points = state.ledger.points;
-  const said = points.filter((point) => point.status === 'said').length;
-  const mustSaid = points.filter((point) => point.must && point.status === 'said').length;
+  const said = points.filter((point) => point.credited).length;
+  const mustSaid = points.filter((point) => point.must && point.credited).length;
   return 'Finished · ' + said + ' of ' + points.length + ' points said · ' + mustSaid + ' must-say said';
 }
 
@@ -136,9 +136,9 @@ export function finishMetrics(state: SessionState): FinishMetrics {
   return {
     elapsedSec: state.ledger.elapsedSec,
     spareSec: Math.max(0, state.ledger.targetSec - state.ledger.elapsedSec),
-    pointsSaid: points.filter((point) => point.status === 'said').length,
+    pointsSaid: points.filter((point) => point.credited).length,
     pointsTotal: points.length,
-    mustSaid: must.filter((point) => point.status === 'said').length,
+    mustSaid: must.filter((point) => point.credited).length,
     mustTotal: must.length,
     bridgesWritten: state.events.filter((event) => /(?:^|·\s*)bridge shown:/.test(event)).length,
     linesShortened: points.filter((point) => {
@@ -146,7 +146,7 @@ export function finishMetrics(state: SessionState): FinishMetrics {
       return original !== undefined && original !== point.text;
     }).length,
     linesDropped: points.filter((point) => point.status === 'dropped').length,
-    missedMustSay: must.filter((point) => point.status !== 'said').map((point) => point.text),
+    missedMustSay: must.filter((point) => !point.credited).map((point) => point.text),
   };
 }
 

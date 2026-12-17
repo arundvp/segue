@@ -14,6 +14,7 @@ const COOLDOWN_MS = 10000;
 export class Session extends SessionBase {
   tick(seconds: number): void {
     this.ledger = advanceClock(this.ledger, seconds);
+    this.markCompleted();
     this.measure();
     this.restoreDroppedPoints();
     this.maybeCatchUp();
@@ -27,27 +28,32 @@ export class Session extends SessionBase {
 
   hear(words: string[]): void {
     this.paceTracker.record(words.length, this.ledger.elapsedSec);
+    const canonical = canonicalizeWords(words);
+    if (canonical.length > 0) this.lastHeardSec = this.ledger.elapsedSec;
+    this.confirmedTarget = undefined;
     for (const raw of words) {
       this.spokenWords += 1;
       this.pushSentenceWord(raw);
     }
-    for (const word of canonicalizeWords(words)) {
+    for (const word of canonical) {
       const stateBefore = this.ledger.state;
       const positionBefore = this.align.position;
       const currentId = this.script[positionBefore]?.pointId ?? this.script[positionBefore - 1]?.pointId;
       const heard = alignWord(this.align, word, this.script);
       this.align = heard.state;
-      this.coverage.observe(word);
+      const confirmed = this.confirmedTargetFromAlignment(positionBefore);
+      if (confirmed) this.confirmedTarget = confirmed;
+      this.coverage.observe(currentId, word);
       let event = heard.event;
       if (heard.event === 'SKIPPED') {
         const targetId = this.script[this.align.position - 1]?.pointId;
         const passed = this.pendingSkipped(heard.skipped, currentId, targetId, positionBefore);
         if (passed.length > 0) {
           this.recordSkipped(passed);
+          this.followSpeaker(passed);
         } else {
           event = 'ON_SCRIPT';
         }
-        this.followSpeaker(passed);
       }
       if (event !== 'ON_SCRIPT') {
         this.ledger = setState(this.ledger, event);
@@ -69,11 +75,14 @@ export class Session extends SessionBase {
     if (parts.length === 0) {
       return;
     }
+    this.confirmedTarget = undefined;
+    this.lastHeardSec = this.ledger.elapsedSec;
     this.finalSpoken = [...this.finalSpoken, ...parts].slice(-3);
+    const pointId = this.trackerPointId();
     for (const part of parts) {
       this.transcript = [...this.transcript, part];
       for (const word of canonicalizeWords(part.split(/\s+/).filter(Boolean))) {
-        this.coverage.observe(word);
+        this.coverage.observe(pointId, word);
       }
     }
     this.markCompleted();
@@ -152,7 +161,7 @@ export class Session extends SessionBase {
     const snapshot = this.coverage.snapshot();
     const matching = matchingPoints(this.ledger, this.originals);
     this.script = buildScript(matching);
-    this.coverage = new Coverage(buildScript(matching, true));
+    this.coverage = new Coverage(buildScript(this.ledger.points, true));
     this.coverage.restore(snapshot);
     this.align = rewindAlign(this.script, oldScript, oldPosition);
     this.baseline = this.ledger;

@@ -31,7 +31,9 @@ function hasPassed(ledger: Ledger, point: Point, activeId: string | undefined): 
   if (!activeId) return true;
   const activeIndex = ledger.points.findIndex((candidate) => candidate.id === activeId);
   if (activeIndex >= 0 && index < activeIndex) return true;
-  return ledger.points.some((candidate, candidateIndex) => candidateIndex > index && candidate.status === 'said');
+  return ledger.points.some((candidate, candidateIndex) =>
+    candidateIndex > index && (candidate.status === 'said' || candidate.credited),
+  );
 }
 
 export function projectionFor(ledger: Ledger, orderOrActive?: string[] | string): Projection {

@@ -2,7 +2,7 @@ import {
   createLedger, markDropped, markSpoken, pendingPoints, restorePoint, setFrozenLines, setPace,
   type Ledger, type PointInput,
 } from './ledger.ts';
-import { buildScript, initialAlignState, type AlignState, type ScriptWord } from './aligner.ts';
+import { buildScript, initialAlignState, isCommon, type AlignState, type ScriptWord } from './aligner.ts';
 import { schedule, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
@@ -65,6 +65,8 @@ export class SessionBase {
   protected catchUpBusy = false;
   protected events: string[] = [];
   protected restoredAt = new Map<string, number>();
+  protected lastHeardSec: number | null = null;
+  protected confirmedTarget: string | undefined;
   protected deps: SessionDeps;
 
   constructor(points: PointInput[], targetSec: number, deps: SessionDeps = {}) {
@@ -103,13 +105,16 @@ export class SessionBase {
   stop(): void {}
 
   protected markCompleted(): void {
+    const silenceSec = this.lastHeardSec === null ? 0 : this.ledger.elapsedSec - this.lastHeardSec;
     const result = completeSession({
       ledger: this.ledger,
       coverage: this.coverage,
-      alignMatched: this.align.matched,
       order: this.order,
       frozen: this.frozen,
+      confirmedTargetId: this.confirmedTarget,
+      silenceSec,
     });
+    this.confirmedTarget = undefined;
     this.ledger = result.ledger;
     this.order = result.order;
     this.frozen = result.frozen;
@@ -120,17 +125,33 @@ export class SessionBase {
       this.bridgeText = '';
     }
     this.missedIds = this.missedIds.filter((id) =>
-      this.ledger.points.some((point) => point.id === id && point.must && point.status === 'pending'),
+      this.ledger.points.some((point) => point.id === id && point.must && !point.credited),
     );
   }
 
   protected recordSkipped(ids: string[]): void {
     for (const id of ids) {
       const point = this.ledger.points.find((candidate) => candidate.id === id);
-      if (point?.must && point.status === 'pending' && !this.missedIds.includes(id)) {
+      if (point?.must && point.status === 'pending' && !point.credited && !this.missedIds.includes(id)) {
         this.missedIds = [...this.missedIds, id];
       }
     }
+  }
+
+  protected trackerPointId(): string | undefined {
+    return this.script[this.align.position]?.pointId ?? this.script[this.align.position - 1]?.pointId;
+  }
+
+  protected confirmedTargetFromAlignment(positionBefore: number): string | undefined {
+    if (this.align.position <= positionBefore) return undefined;
+    const last = this.align.position - 1;
+    const previous = last - 1;
+    if (previous < 0) return undefined;
+    const first = this.script[previous];
+    const second = this.script[last];
+    if (!first || !second || first.pointId !== second.pointId) return undefined;
+    if (isCommon(first.word) || isCommon(second.word)) return undefined;
+    return first.pointId;
   }
 
   protected measure(): void {
@@ -142,6 +163,7 @@ export class SessionBase {
 
   protected pointStarted(id: string): boolean {
     if (this.coverage.started(id)) return true;
+    if (this.align.recent.some((index) => index !== null && this.script[index]?.pointId === id)) return true;
     const first = this.script.findIndex((word) => word.pointId === id);
     return first >= 0 && this.align.position > first;
   }
@@ -194,7 +216,7 @@ export class SessionBase {
     const snapshot = this.coverage.snapshot();
     const matching = matchingPoints(this.ledger, this.originals);
     this.script = buildScript(matching);
-    this.coverage = new Coverage(buildScript(matching, true));
+    this.coverage = new Coverage(buildScript(this.ledger.points, true));
     this.coverage.restore(snapshot);
     if (this.align.position > this.script.length) {
       this.align = { ...this.align, position: this.script.length };
@@ -282,6 +304,9 @@ export class SessionBase {
     if (schedule.order.length === 0 && pendingPoints(this.ledger).length > 0) {
       return;
     }
+    const oldScript = this.script;
+    const oldPosition = this.align.position;
+    const snapshot = this.coverage.snapshot();
     for (const id of schedule.drops) {
       this.ledger = markDropped(this.ledger, id, 'time');
     }
@@ -289,6 +314,13 @@ export class SessionBase {
     this.bridgeText = '';
     this.frozen = frozenTexts(this.order, this.ledger);
     this.ledger = setFrozenLines(this.ledger, this.frozen);
+    if (schedule.drops.length > 0) {
+      const matching = matchingPoints(this.ledger, this.originals);
+      this.script = buildScript(matching);
+      this.coverage = new Coverage(buildScript(this.ledger.points, true));
+      this.coverage.restore(snapshot);
+      this.align = rewindAlign(this.script, oldScript, oldPosition);
+    }
     this.baseline = this.ledger;
   }
 

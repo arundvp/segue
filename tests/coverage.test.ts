@@ -15,10 +15,10 @@ describe('Coverage', () => {
     );
     const coverage = new Coverage(buildScript(ledger.points));
     for (const word of ['lead', 'econ', 'will', 'wrap', 'summ', 'Miami', 'today']) {
-      coverage.observe(word);
+      coverage.observe('p2', word);
     }
-    const result = coverage.completion(ledger, []);
-    expect(result.said).toContain('p2');
+    const result = coverage.completion(ledger);
+    expect(result.credited).toContain('p2');
     expect(result.missing).toEqual(expect.arrayContaining(['up', 'in']));
   });
 
@@ -29,10 +29,10 @@ describe('Coverage', () => {
     );
     const coverage = new Coverage(buildScript(ledger.points));
     for (const word of ['the', 'Dow', 'Jones', 'IND', 'Average', 'fell', 'on', 'U', 'gave', 'back', 'area', 'game', 'for', 'another', 'day']) {
-      coverage.observe(word);
+      coverage.observe('p1', word);
     }
-    const result = coverage.completion(ledger, []);
-    expect(result.said).toContain('p1');
+    const result = coverage.completion(ledger);
+    expect(result.credited).toContain('p1');
     expect(result.missing).toEqual(expect.arrayContaining(['Tuesday', 'giving', 'earlier', 'gains']));
   });
 
@@ -42,7 +42,7 @@ describe('Coverage', () => {
       600,
     );
     const coverage = new Coverage(buildScript(ledger.points));
-    for (const word of ['the', 'the', 'the']) coverage.observe(word);
-    expect(coverage.completion(ledger, []).said).toEqual([]);
+    for (const word of ['the', 'the', 'the']) coverage.observe('p1', word);
+    expect(coverage.completion(ledger).credited).toEqual([]);
   });
 });

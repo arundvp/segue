@@ -174,6 +174,7 @@ describe('catch-up minimum mode', () => {
     expect(session.state.events[0]).toContain('shortened: p3="' + line + '"');
     expect(session.state.events[0]).toContain('dropped: p4');
     session.hear(P4_ORIGINAL.split(' '));
-    expect(session.state.ledger.points[3].status).toBe('said');
+    expect(session.state.ledger.points[3].status).toBe('dropped');
+    expect(session.state.ledger.points[3].credited).toBe(false);
   });
 });

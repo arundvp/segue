@@ -138,6 +138,8 @@ describe('live zones', () => {
     const points = ledger.points.map((point, index) => ({
       ...point,
       status: index === 0 ? 'said' as const : index === 1 ? 'said' as const : 'dropped' as const,
+      credited: index < 2,
+      finished: index < 2,
     }));
     const state = stateWith({ ledger: { ...ledger, points } });
     expect(finishedSummary(state)).toBe('Finished · 2 of 3 points said · 1 must-say said');

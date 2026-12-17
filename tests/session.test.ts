@@ -17,10 +17,13 @@ describe('Session', () => {
     expect(session.state.ledger.points[0].status).toBe('said');
   });
 
-  it('marks a point said at seventy percent of its words', () => {
+  it('credits a point at seventy percent and finishes it after 1.5 seconds of silence', () => {
     const talk = [{ id: 'p1', text: 'one two three four five six seven eight nine ten', must: true }];
     const session = new Session(talk, 600);
     session.hear(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'qqq', 'qqq', 'qqq']);
+    expect(session.state.ledger.points[0].credited).toBe(true);
+    expect(session.state.ledger.points[0].finished).toBe(false);
+    session.tick(1.5);
     expect(session.state.ledger.points[0].status).toBe('said');
   });
 
@@ -112,7 +115,8 @@ describe('Session', () => {
     session.hear(['alpha', 'charlie', 'delta']);
     expect(session.state.missed).toEqual([]);
     expect(session.state.ledger.points[0].status).toBe('pending');
-    session.hear(['echo', 'foxtrot', 'golf']);
+    session.hear(['echo', 'foxtrot', 'golf', 'hotel']);
+    session.tick(1.5);
     expect(session.state.ledger.points[0].status).toBe('said');
     expect(session.state.missed).toEqual([]);
   });
@@ -121,7 +125,8 @@ describe('Session', () => {
     const session = new Session([
       { id: 'p1', text: 'We cut the steps from fourteen to five and the time from nine days to two.', must: true },
     ], 600);
-    session.hear(['we', 'cut', 'the', 'steps', '14', '5', 'from', '9', 'days']);
+    session.hear(['we', 'cut', 'the', 'steps', '14', '5', 'from', '9', 'days', 'and', 'the', 'time', 'from']);
+    session.tick(1.5);
     expect(session.state.ledger.points[0].status).toBe('said');
     expect(session.state.missed).toEqual([]);
   });
@@ -140,7 +145,7 @@ describe('Session', () => {
     expect(session.state.missed).toEqual(['alpha beta']);
   });
 
-  it('marks a far point said from noisy scattered matches without listing missed words', () => {
+  it('does not pre-credit a later point from words heard inside an earlier point', () => {
     const filler = Array.from({ length: 40 }, (_, i) => 'filler' + i).join(' ');
     const session = new Session(
       [
@@ -150,7 +155,8 @@ describe('Session', () => {
       600,
     );
     session.hear(['lead', 'qqq', 'econ', 'qqq', 'will', 'wrap', 'qqq', 'summ', 'qqq', 'Miami', 'today']);
-    expect(session.state.ledger.points[1].status).toBe('said');
+    expect(session.state.ledger.points[1].credited).toBe(false);
+    expect(session.state.ledger.points[1].status).toBe('pending');
     expect(session.state.missed).toEqual([]);
   });
 

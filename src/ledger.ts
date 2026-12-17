@@ -11,6 +11,8 @@ export interface PointInput {
 export interface Point extends PointInput {
   status: PointStatus;
   dropReason?: DropReason;
+  credited: boolean;
+  finished: boolean;
 }
 
 export interface Ledger {
@@ -28,7 +30,9 @@ const MAX_SPOKEN_SENTENCES = 3;
 
 export function createLedger(points: PointInput[], targetSec: number): Ledger {
   return {
-    points: points.map((point) => ({ ...point, status: 'pending' as const })),
+    points: points.map((point) => ({
+      ...point, status: 'pending' as const, credited: false, finished: false,
+    })),
     elapsedSec: 0,
     targetSec,
     paceWpm: DEFAULT_PACE_WPM,
@@ -66,7 +70,39 @@ export function markSpoken(ledger: Ledger, sentence: string): Ledger {
 }
 
 export function markSaid(ledger: Ledger, id: string): Ledger {
-  return withPointStatus(ledger, id, 'said');
+  if (!ledger.points.some((point) => point.id === id)) {
+    throw new Error(`Unknown point id: ${id}`);
+  }
+  return {
+    ...ledger,
+    points: ledger.points.map((point) =>
+      point.id === id ? { ...point, status: 'said', credited: true, finished: true } : point,
+    ),
+  };
+}
+
+export function markCredited(ledger: Ledger, id: string): Ledger {
+  if (!ledger.points.some((point) => point.id === id)) {
+    throw new Error(`Unknown point id: ${id}`);
+  }
+  return {
+    ...ledger,
+    points: ledger.points.map((point) =>
+      point.id === id ? { ...point, credited: true } : point,
+    ),
+  };
+}
+
+export function markFinished(ledger: Ledger, id: string): Ledger {
+  if (!ledger.points.some((point) => point.id === id)) {
+    throw new Error(`Unknown point id: ${id}`);
+  }
+  return {
+    ...ledger,
+    points: ledger.points.map((point) =>
+      point.id === id ? { ...point, status: 'said', finished: true } : point,
+    ),
+  };
 }
 
 export function markDropped(ledger: Ledger, id: string, reason?: DropReason): Ledger {
@@ -115,18 +151,3 @@ export function wordBudget(ledger: Ledger): number {
   return Math.max(0, Math.round(ledger.paceWpm * minutesLeft) - frozenWords);
 }
 
-function withPointStatus(
-  ledger: Ledger,
-  id: string,
-  status: PointStatus,
-): Ledger {
-  if (!ledger.points.some((point) => point.id === id)) {
-    throw new Error(`Unknown point id: ${id}`);
-  }
-  return {
-    ...ledger,
-    points: ledger.points.map((point) =>
-      point.id === id ? { ...point, status } : point,
-    ),
-  };
-}

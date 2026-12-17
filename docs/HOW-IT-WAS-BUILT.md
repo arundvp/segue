@@ -34,7 +34,7 @@ fix was covered by a test or a browser check before the next one.
 
 ## Tests
 
-The current test run on **2026-12-16** passed **43 test files and 304 tests**
+The current test run on **2026-12-16** passed **44 test files and 308 tests**
 (`npm test`, which first runs the TypeScript check and Vite build).
 
 Coverage includes:
