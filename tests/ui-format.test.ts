@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createLedger, markDropped, setPointText } from '../src/ledger';
 import { chipsFor, plannedForDisplay, type SessionState } from '../src/view';
 import {
-  allPointsCovered, clockSummary, comingUp, convertEvent, dropNote, finishHeadline, finishMetrics,
+  allPointsCovered, clockSummary, comingUp, completionActivity, convertEvent, dropNote, finishHeadline, finishMetrics,
   finishedSummary, listeningPill, liveBanner, mustSayItems, plainActivity, setupSummary, sortActivity, truncateWords,
 } from '../src/ui-format';
 
@@ -184,5 +184,35 @@ describe('live zones', () => {
     expect(allPointsCovered(state)).toBe(true);
     expect(finishMetrics(state)).toMatchObject({ pointsSaid: 2, pointsTotal: 3, mustSaid: 1, mustTotal: 1 });
     expect(finishHeadline(state)).toMatch(/^Finished in 0:00 · 1:00 to spare$/);
+  });
+
+  it('counts shortened lines only when they were not dropped and names dropped points in the finish activity', () => {
+    const points = Array.from({ length: 5 }, (_, index) => ({
+      id: 'p' + (index + 1),
+      text: 'original line ' + (index + 1),
+      must: false,
+    }));
+    let ledger = createLedger(points, 60);
+    for (const id of ['p2', 'p3', 'p4', 'p5']) {
+      ledger = setPointText(ledger, id, 'short ' + id);
+    }
+    ledger = {
+      ...ledger,
+      points: ledger.points.map((point, index) => index < 3
+        ? { ...point, status: 'said' as const, credited: true, finished: true }
+        : { ...point, status: 'dropped' as const, dropReason: 'catch-up' as const }),
+    };
+    const originals = new Map(['p2', 'p3', 'p4', 'p5'].map((id) => [id, 'original ' + id]));
+    const state = stateWith({ ledger, originals });
+    expect(finishMetrics(state)).toMatchObject({
+      pointsSaid: 3, pointsTotal: 5, linesShortened: 2, linesDropped: 2,
+    });
+    expect(completionActivity(state)).toBe('Finished: 3 of 5 points said, 2 dropped');
+
+    const allSaid = {
+      ...ledger,
+      points: ledger.points.map((point) => ({ ...point, status: 'said' as const, credited: true, finished: true })),
+    };
+    expect(completionActivity(stateWith({ ledger: allSaid }))).toBe('All points covered');
   });
 });

@@ -173,12 +173,20 @@ export function finishMetrics(state: SessionState): FinishMetrics {
     mustTotal: must.length,
     bridgesWritten: state.events.filter((event) => /(?:^|·\s*)bridge shown:/.test(event)).length,
     linesShortened: points.filter((point) => {
+      if (point.status === 'dropped') return false;
       const original = state.originals.get(point.id);
       return original !== undefined && original !== point.text;
     }).length,
     linesDropped: points.filter((point) => point.status === 'dropped').length,
     missedMustSay: must.filter((point) => !point.credited).map((point) => point.text),
   };
+}
+
+export function completionActivity(state: SessionState): string {
+  const metrics = finishMetrics(state);
+  return metrics.linesDropped > 0
+    ? 'Finished: ' + metrics.pointsSaid + ' of ' + metrics.pointsTotal + ' points said, ' + metrics.linesDropped + ' dropped'
+    : 'All points covered';
 }
 
 export function finishHeadline(state: SessionState): string {

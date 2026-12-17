@@ -5,7 +5,7 @@ import { startMic, type Mic } from './sources/mic.ts';
 import { startWhisper, type Whisper } from './sources/whisper.ts';
 import { startStream, type Stream } from './sources/stream.ts';
 import { byId } from './ui-dom.ts';
-import { allPointsCovered, convertEvent, currentLine, formatMinutesSeconds, liveBanner, plainActivity, sortActivity, type ActivityEntry } from './ui-format.ts';
+import { allPointsCovered, completionActivity, convertEvent, currentLine, formatMinutesSeconds, liveBanner, plainActivity, sortActivity, type ActivityEntry } from './ui-format.ts';
 import { renderLive } from './ui-render.ts';
 import { DEMO_POINTS, DEMO_TARGET_SEC } from './ui-demo.ts';
 import { apiFetch } from './api.ts';
@@ -154,7 +154,7 @@ export function mountLive(onStop: () => void): LiveController {
           addActivity('Time is up', state.ledger.elapsedSec);
         } else {
           console.log('[segue] state ALL POINTS COVERED');
-          addActivity('All points covered', state.ledger.elapsedSec);
+          addActivity(completionActivity(state), state.ledger.elapsedSec);
         }
       }
     }
