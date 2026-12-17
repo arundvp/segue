@@ -16,6 +16,18 @@ export interface PlanResult {
   ttftMs: number;
   totalMs: number;
   outputTokens: number;
+  reasoningTokens: number;
+  contentTokens: number;
+}
+
+export class ModelApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ModelApiError';
+    this.status = status;
+  }
 }
 
 export interface AppOptions {
@@ -37,17 +49,31 @@ interface PlanArgs {
   apiKey: string;
   fetchImpl: typeof fetch;
   now: () => number;
+  reasoningEffort?: string;
+  maxTokens?: number;
   signal?: AbortSignal;
 }
 
 interface StreamChunk {
   model?: string;
   choices?: Array<{ delta?: { content?: string } }>;
-  usage?: { completion_tokens?: number };
+  usage?: {
+    completion_tokens?: number;
+    reasoning_tokens?: number;
+    completion_tokens_details?: { reasoning_tokens?: number };
+  };
 }
 
 export async function plan(args: PlanArgs): Promise<PlanResult> {
   const started = args.now();
+  const body: Record<string, unknown> = {
+    model: process.env.FIREWORKS_MODEL || MODEL,
+    stream: true,
+    stream_options: { include_usage: true },
+    messages: [{ role: 'user', content: args.prompt }],
+  };
+  if (args.reasoningEffort !== undefined) body.reasoning_effort = args.reasoningEffort;
+  if (args.maxTokens !== undefined) body.max_tokens = args.maxTokens;
   const response = await args.fetchImpl(BASE_URL + '/chat/completions', {
     signal: args.signal,
     method: 'POST',
@@ -55,19 +81,15 @@ export async function plan(args: PlanArgs): Promise<PlanResult> {
       'Content-Type': 'application/json',
       Authorization: 'Bearer ' + args.apiKey,
     },
-    body: JSON.stringify({
-      model: process.env.FIREWORKS_MODEL || MODEL,
-      stream: true,
-      stream_options: { include_usage: true },
-      messages: [{ role: 'user', content: args.prompt }],
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!response.ok || !response.body) {
     const detail = await response.text().catch(() => '');
     const suffix = detail ? ': ' + detail : '';
-    throw new Error(
+    throw new ModelApiError(
       'Model API ' + response.status + ' ' + response.statusText + suffix,
+      response.status,
     );
   }
 
@@ -78,6 +100,7 @@ export async function plan(args: PlanArgs): Promise<PlanResult> {
   let model = '';
   let ttftMs = 0;
   let outputTokens = 0;
+  let reasoningTokens = 0;
 
   const consume = (line: string): void => {
     if (!line.startsWith('data:')) {
@@ -98,9 +121,11 @@ export async function plan(args: PlanArgs): Promise<PlanResult> {
       }
       text += delta;
     }
-    if (chunk.usage?.completion_tokens) {
+    if (typeof chunk.usage?.completion_tokens === 'number') {
       outputTokens = chunk.usage.completion_tokens;
     }
+    const reasoning = chunk.usage?.completion_tokens_details?.reasoning_tokens ?? chunk.usage?.reasoning_tokens;
+    if (typeof reasoning === 'number') reasoningTokens = reasoning;
   };
 
   for (;;) {
@@ -126,6 +151,8 @@ export async function plan(args: PlanArgs): Promise<PlanResult> {
     ttftMs: Math.round(ttftMs),
     totalMs: Math.round(args.now() - started),
     outputTokens,
+    reasoningTokens,
+    contentTokens: Math.max(0, outputTokens - reasoningTokens),
   };
 }
 
@@ -171,7 +198,14 @@ export function createApp(options: AppOptions = {}) {
   });
 
   app.post('/plan', auth, express.json({ limit: '1mb' }), async (request, response) => {
-    const prompt = (request.body as { prompt?: unknown } | undefined)?.prompt;
+    const body = request.body as {
+      prompt?: unknown;
+      reasoning_effort?: unknown;
+      reasoningEffort?: unknown;
+      max_tokens?: unknown;
+      maxTokens?: unknown;
+    } | undefined;
+    const prompt = body?.prompt;
     if (typeof prompt !== 'string' || prompt.trim() === '') {
       response
         .status(400)
@@ -195,11 +229,19 @@ export function createApp(options: AppOptions = {}) {
       if (!response.writableEnded) controller.abort();
     });
     try {
+      const reasoningRaw = body?.reasoning_effort ?? body?.reasoningEffort;
+      const reasoningEffort = typeof reasoningRaw === 'string' ? reasoningRaw : undefined;
+      const maxTokensRaw = body?.max_tokens ?? body?.maxTokens;
+      const maxTokens = typeof maxTokensRaw === 'number' && Number.isFinite(maxTokensRaw) && maxTokensRaw > 0
+        ? Math.floor(maxTokensRaw)
+        : undefined;
       const result = await plan({
         prompt,
         apiKey,
         fetchImpl: options.fetchImpl ?? fetch,
         now: options.now ?? (() => performance.now()),
+        reasoningEffort,
+        maxTokens,
         signal: controller.signal,
       });
       const log = options.log ?? ((line: string) => console.log(line));
@@ -209,6 +251,8 @@ export function createApp(options: AppOptions = {}) {
           ttftMs: result.ttftMs,
           totalMs: result.totalMs,
           outputTokens: result.outputTokens,
+          reasoningTokens: result.reasoningTokens,
+          contentTokens: result.contentTokens,
         }),
       );
       response.json(result);
@@ -217,7 +261,7 @@ export function createApp(options: AppOptions = {}) {
         return;
       }
       const message = error instanceof Error ? error.message : String(error);
-      response.status(502).json({ error: message });
+      response.status(error instanceof ModelApiError && error.status === 400 ? 400 : 502).json({ error: message });
     }
   });
 

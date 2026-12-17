@@ -136,6 +136,52 @@ describe('POST /plan', () => {
     expect(sent.model).toBe('glm-5p3-flash');
   });
 
+  it('forwards reasoning_effort and max_tokens to Fireworks', async () => {
+    let sent: Record<string, unknown> = {};
+    const fake: typeof fetch = async (_input, init) => {
+      sent = JSON.parse(String(init?.body));
+      return okStream();
+    };
+    await withServer({ apiKey: 'k', fetchImpl: fake, log: () => {} }, async (base) => {
+      const res = await fetch(base + '/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'p', reasoning_effort: 'none', max_tokens: 120 }),
+      });
+      expect(res.status).toBe(200);
+    });
+    expect(sent.reasoning_effort).toBe('none');
+    expect(sent.max_tokens).toBe(120);
+  });
+
+  it('reports reasoning and content tokens separately', async () => {
+    const fake: typeof fetch = async () =>
+      sse([
+        'data: {"model":"m","choices":[{"delta":{"content":"Hi"}}]}\n\n',
+        'data: {"choices":[{"delta":{}}],"usage":{"completion_tokens":10,"completion_tokens_details":{"reasoning_tokens":4}}}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    const lines: string[] = [];
+    await withServer({ apiKey: 'k', fetchImpl: fake, log: (line) => lines.push(line) }, async (base) => {
+      const body = await (await post(base, { prompt: 'p' })).json();
+      expect(body.reasoningTokens).toBe(4);
+      expect(body.contentTokens).toBe(6);
+    });
+    const logged = JSON.parse(lines[0]);
+    expect(logged.reasoningTokens).toBe(4);
+    expect(logged.contentTokens).toBe(6);
+  });
+
+  it('returns 400 when Fireworks rejects the request with 400', async () => {
+    const fake: typeof fetch = async () =>
+      new Response('bad reasoning effort', { status: 400, statusText: 'Bad Request' });
+    await withServer({ apiKey: 'k', fetchImpl: fake, log: () => {} }, async (base) => {
+      const res = await post(base, { prompt: 'p' });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toContain('bad reasoning effort');
+    });
+  });
+
   it('aborts the upstream call when the signal fires', async () => {
     const fake = ((_input: unknown, init?: RequestInit) =>
       new Promise((_resolve, reject) => {

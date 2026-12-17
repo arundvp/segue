@@ -14,6 +14,7 @@
     "test": "vitest run --passWithNoTests",
     "screenshots": "tsc --noEmit && vite build && node scripts/screenshots.mjs",
     "bench": "node --env-file-if-exists=.env --experimental-strip-types scripts/bench.ts",
+    "bench:live": "node --env-file-if-exists=.env --experimental-strip-types scripts/live-results.ts",
     "server": "node --env-file-if-exists=.env --experimental-strip-types server/index.ts",
     "bridge-latency": "node --env-file-if-exists=.env --experimental-strip-types scripts/bridge-latency.ts"
   },

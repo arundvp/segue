@@ -13,7 +13,7 @@ import {
 import { alignWord, buildScript, initialAlignState } from '../src/aligner.ts';
 import { buildCatchUpPrompt, parseCatchUpReply, schedule, shouldRewrite, type CatchUpReply } from '../src/planner.ts';
 import type { CatchUpPoint } from '../src/verifier.ts';
-import { plan } from '../server/index.ts';
+import { plan, ModelApiError } from '../server/index.ts';
 import { CATCH_UP_CHECKS, runCatchUpScenario, summarizeCatchUp, type CatchUpBenchRow } from './catchup-bench.ts';
 
 export { CATCH_UP_CHECKS, runCatchUpScenario, summarizeCatchUp, stubCatchUpReply, checkCatchUpCandidate } from './catchup-bench.ts';
@@ -155,10 +155,24 @@ async function main(): Promise<void> {
   const modelFn = apiKey
     ? async (input: { points: CatchUpPoint[]; budget: number; failures?: string[] }): Promise<CatchUpReply> => {
         const prompt = buildCatchUpPrompt(input.points, input.budget, input.failures);
-        const result = await plan({ prompt, apiKey, fetchImpl: fetch, now: () => performance.now() });
+        const maxTokens = 60 * input.points.length + 100;
+        let result: Awaited<ReturnType<typeof plan>>;
+        try {
+          result = await plan({
+            prompt, apiKey, fetchImpl: fetch, now: () => performance.now(),
+            reasoningEffort: 'none', maxTokens,
+          });
+        } catch (error) {
+          if (!(error instanceof ModelApiError) || error.status !== 400) throw error;
+          result = await plan({
+            prompt, apiKey, fetchImpl: fetch, now: () => performance.now(),
+            reasoningEffort: 'low', maxTokens,
+          });
+        }
         return {
           candidate: parseCatchUpReply(result.text), model: result.model,
           ttftMs: result.ttftMs, totalMs: result.totalMs, outputTokens: result.outputTokens,
+          reasoningTokens: result.reasoningTokens, contentTokens: result.contentTokens,
         };
       }
     : undefined;

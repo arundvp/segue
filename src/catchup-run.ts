@@ -5,9 +5,12 @@ import { selectCatchUp, type CatchUpCandidate, type CatchUpFailure, type CatchUp
 export type CatchUpFn = (input: { points: CatchUpPoint[]; budget: number; failures?: string[] }) => Promise<CatchUpReply>;
 
 export function logCatchUpReply(reply: CatchUpReply, log: (line: string) => void): void {
+  const reasoningTokens = reply.reasoningTokens ?? 0;
   log(JSON.stringify({
     model: reply.model, ttftMs: reply.ttftMs, totalMs: reply.totalMs,
-    outputTokens: reply.outputTokens, tokensPerSecond: tokensPerSecond(reply.outputTokens, reply.totalMs),
+    outputTokens: reply.outputTokens, reasoningTokens,
+    contentTokens: reply.contentTokens ?? Math.max(0, reply.outputTokens - reasoningTokens),
+    tokensPerSecond: tokensPerSecond(reply.outputTokens, reply.totalMs),
   }));
 }
 

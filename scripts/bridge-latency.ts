@@ -20,7 +20,7 @@ for (let i = 0; i < RUNS; i += 1) {
       'Content-Type': 'application/json',
       ...(process.env.ACCESS_CODE ? { 'x-access-code': process.env.ACCESS_CODE } : {}),
     },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, reasoning_effort: 'none', max_tokens: 120 }),
   });
   if (!response.ok) {
     console.error('call ' + (i + 1) + ' failed ' + response.status + ': ' + (await response.text()));

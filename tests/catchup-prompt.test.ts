@@ -3,6 +3,7 @@ import {
   buildCatchUpPrompt,
   parseCatchUpReply,
   requestCatchUpCandidate,
+  resetReasoningPreference,
   tokensPerSecond,
 } from '../src/planner';
 import type { CatchUpPoint } from '../src/verifier';
@@ -46,12 +47,17 @@ describe('parseCatchUpReply', () => {
 });
 
 describe('requestCatchUpCandidate', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetReasoningPreference();
+  });
 
   it('posts the prompt and returns the parsed candidate with metrics', async () => {
     let sent = '';
+    let body: Record<string, unknown> = {};
     const fake = (async (_url: string, init?: RequestInit) => {
       sent = String(init?.body ?? '');
+      body = JSON.parse(sent);
       return new Response(JSON.stringify({
         text: 'p3| We cut steps from fourteen to five.\ndrop| p4',
         model: 'test-model', ttftMs: 12, totalMs: 30, outputTokens: 15,
@@ -64,6 +70,7 @@ describe('requestCatchUpCandidate', () => {
     expect(reply.candidate.drops).toEqual(['p4']);
     expect(reply.model).toBe('test-model');
     expect(reply.outputTokens).toBe(15);
+    expect(body).toMatchObject({ reasoning_effort: 'none', max_tokens: 60 * points.length + 100 });
   });
 });
 

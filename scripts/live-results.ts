@@ -4,8 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createLedger, type PointInput } from '../src/ledger.ts';
 import { Session } from '../src/session.ts';
 import { buildBridgePrompt, buildCatchUpPrompt, parseCatchUpReply, tokensPerSecond, type BridgeOutcome, type CatchUpReply } from '../src/planner.ts';
-import { checkBridge } from '../src/verifier.ts';
-import { plan } from '../server/index.ts';
+import { checkBridge, verifyCatchUp } from '../src/verifier.ts';
+import { plan, ModelApiError, type PlanResult } from '../server/index.ts';
 
 interface Fixture {
   id: string;
@@ -21,6 +21,9 @@ interface CallRow {
   ttftMs: number;
   totalMs: number;
   outputTokens: number;
+  reasoningTokens: number;
+  contentTokens: number;
+  reasoningEffort: 'none' | 'low';
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -34,17 +37,19 @@ const median = (values: number[]): number => {
 function table(rows: CallRow[]): string {
   const models = [...new Set(rows.map((row) => row.model))].sort();
   const lines = [
-    '| Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median tokens/s |',
-    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    '| Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median reasoning tokens | Median content tokens | Median tokens/s |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
   ];
   for (const model of models) {
     const group = rows.filter((row) => row.model === model);
     const ttfts = group.map((row) => row.ttftMs);
     const totals = group.map((row) => row.totalMs);
     const tps = group.map((row) => tokensPerSecond(row.outputTokens, row.totalMs));
+    const reasoning = group.map((row) => row.reasoningTokens);
+    const content = group.map((row) => row.contentTokens);
     lines.push(
       `| ${model} | ${group.length} | ${median(ttfts)} ms | ${Math.max(...ttfts)} ms | ` +
-      `${median(totals)} ms | ${Math.max(...totals)} ms | ${median(tps)} |`,
+      `${median(totals)} ms | ${Math.max(...totals)} ms | ${median(reasoning)} | ${median(content)} | ${median(tps)} |`,
     );
   }
   return lines.join('\n');
@@ -58,45 +63,73 @@ async function main(): Promise<void> {
     .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as Fixture);
   const calls: CallRow[] = [];
   const bridgeResults: Array<{ scenario: string; pass: boolean }> = [];
+  let preferredReasoning: 'none' | 'low' = 'none';
+
+  const callPlan = async (prompt: string, maxTokens: number): Promise<{ result: PlanResult; effort: 'none' | 'low' }> => {
+    const run = (effort: 'none' | 'low'): Promise<PlanResult> =>
+      plan({
+        prompt,
+        apiKey,
+        fetchImpl: fetch,
+        now: () => performance.now(),
+        reasoningEffort: effort,
+        maxTokens,
+      });
+    try {
+      return { result: await run(preferredReasoning), effort: preferredReasoning };
+    } catch (error) {
+      if (preferredReasoning === 'none' && error instanceof ModelApiError && error.status === 400) {
+        preferredReasoning = 'low';
+        const result = await run('low');
+        return { result, effort: 'low' };
+      }
+      throw error;
+    }
+  };
 
   for (const fixture of fixtures) {
     const nextText = fixture.points[4]?.text ?? fixture.points[fixture.points.length - 1].text;
     const spoken = [fixture.points[0].text];
-    const result = await plan({
-      prompt: buildBridgePrompt(spoken, nextText),
-      apiKey,
-      fetchImpl: fetch,
-      now: () => performance.now(),
-    });
+    const { result, effort } = await callPlan(buildBridgePrompt(spoken, nextText), 120);
     calls.push({
       kind: 'bridge', scenario: fixture.id, model: result.model,
       ttftMs: result.ttftMs, totalMs: result.totalMs, outputTokens: result.outputTokens,
+      reasoningTokens: result.reasoningTokens, contentTokens: result.contentTokens, reasoningEffort: effort,
     });
     const verdict = checkBridge(result.text, createLedger(fixture.points, fixture.targetSec), spoken, nextText);
     bridgeResults.push({ scenario: fixture.id, pass: verdict === 'pass' });
   }
 
-  const catchUpScenarios: Array<{ scenario: string; triggered: boolean; applied: boolean; reason: string }> = [];
+  const catchUpScenarios: Array<{ scenario: string; triggered: boolean; applied: boolean; reason: string; msToVerified: number | null }> = [];
+  const catchUpChecks: Array<{ scenario: string; pass: boolean }> = [];
   for (const fixture of fixtures) {
     const pending: Promise<unknown>[] = [];
+    let session: Session;
     const catchUpFn = async (input: { points: Parameters<typeof buildCatchUpPrompt>[0]; budget: number; failures?: string[] }): Promise<CatchUpReply> => {
-      const work = plan({
-        prompt: buildCatchUpPrompt(input.points, input.budget, input.failures),
-        apiKey,
-        fetchImpl: fetch,
-        now: () => performance.now(),
-      }).then((result) => {
-        calls.push({
-          kind: 'catch-up', scenario: fixture.id, model: result.model,
-          ttftMs: result.ttftMs, totalMs: result.totalMs, outputTokens: result.outputTokens,
-        });
-        return {
+      const ledgerAtCall = session.state.ledger;
+      const work = callPlan(
+        buildCatchUpPrompt(input.points, input.budget, input.failures),
+        60 * input.points.length + 100,
+      ).then(({ result, effort }) => {
+        const reply: CatchUpReply = {
           candidate: parseCatchUpReply(result.text),
           model: result.model,
           ttftMs: result.ttftMs,
           totalMs: result.totalMs,
           outputTokens: result.outputTokens,
+          reasoningTokens: result.reasoningTokens,
+          contentTokens: result.contentTokens,
         };
+        catchUpChecks.push({
+          scenario: fixture.id,
+          pass: verifyCatchUp(reply.candidate, ledgerAtCall, input.points, input.budget) === 'pass',
+        });
+        calls.push({
+          kind: 'catch-up', scenario: fixture.id, model: result.model,
+          ttftMs: result.ttftMs, totalMs: result.totalMs, outputTokens: result.outputTokens,
+          reasoningTokens: result.reasoningTokens, contentTokens: result.contentTokens, reasoningEffort: effort,
+        });
+        return reply;
       });
       pending.push(work.catch(() => undefined));
       return work;
@@ -105,7 +138,7 @@ async function main(): Promise<void> {
       text: 'So the detour brings us back to the next point.',
       model: 'stub', ttftMs: 0, totalMs: 0, ok: true,
     });
-    const session = new Session(fixture.points, fixture.targetSec, {
+    session = new Session(fixture.points, fixture.targetSec, {
       offScriptDelayMs: 0, cooldownMs: 0, log: () => {}, bridgeFn, catchUpFn,
     });
     const variant = fixture.variants.slow;
@@ -129,11 +162,18 @@ async function main(): Promise<void> {
       triggered: triggered > 0,
       applied: session.state.caughtUpMs !== null,
       reason: session.state.keptReason,
+      msToVerified: session.state.caughtUpMs,
     });
   }
 
   const bridgeCalls = calls.filter((row) => row.kind === 'bridge');
   const catchUpCalls = calls.filter((row) => row.kind === 'catch-up');
+  const verifiedTimes = catchUpScenarios
+    .map((row) => row.msToVerified)
+    .filter((value): value is number => value !== null);
+  const verifiedTimeLine = verifiedTimes.length > 0
+    ? `Median time to verified catch-up: ${median(verifiedTimes)} ms; slowest: ${Math.max(...verifiedTimes)} ms (n=${verifiedTimes.length}).`
+    : 'Median time to verified catch-up: not available (0 applied).';
   const markdown = [
     '# Live Fireworks results (measured)',
     '',
@@ -154,6 +194,12 @@ async function main(): Promise<void> {
     table(catchUpCalls),
     '',
     `Catch-up scenarios triggered: ${catchUpScenarios.filter((row) => row.triggered).length}/${catchUpScenarios.length}; applied: ${catchUpScenarios.filter((row) => row.applied).length}/${catchUpScenarios.length}.`,
+    '',
+    verifiedTimeLine,
+    '',
+    `Catch-up candidate checks passing \`verifyCatchUp\`: ${catchUpChecks.filter((row) => row.pass).length}/${catchUpChecks.length}.`,
+    '',
+    `Reasoning effort used: ${preferredReasoning === 'none' ? 'none' : 'low (fallback remembered after a 400)'}.`,
     '',
     '| Scenario | Triggered | Applied | Kept reason |',
     '| --- | --- | --- | --- |',

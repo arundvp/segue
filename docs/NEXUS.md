@@ -28,27 +28,27 @@ each call, together with time to first token, total time and output tokens.
 The table below is copied from the measured run in
 [`results-live.md`](../results-live.md) on **2026-12-16**.
 
-| Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median tokens/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `deepseek-v4p1-flash-1214-ultrafast` | 14 | 15166 ms | 24593 ms | 15398 ms | 24879 ms | 770 |
-| `glm-5p3-flash` | 1 | 1306 ms | 1306 ms | 1550 ms | 1550 ms | 45.2 |
+| Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median reasoning tokens | Median content tokens | Median tokens/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `deepseek-v4p1-flash-1214-ultrafast` | 23 | 819 ms | 2189 ms | 1030 ms | 2421 ms | 0 | 348 | 271.2 |
+| `glm-5p3` | 1 | 5847 ms | 5847 ms | 7632 ms | 7632 ms | 647 | 293 | 123.2 |
 
 ### Observed by call type
 
-| Call type | Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Bridge | `deepseek-v4p1-flash-1214-ultrafast` | 4 | 1383 ms | 1739 ms | 1397 ms | 1760 ms |
-| Bridge | `glm-5p3-flash` | 1 | 1306 ms | 1306 ms | 1550 ms | 1550 ms |
-| Catch-up | `deepseek-v4p1-flash-1214-ultrafast` | 10 | 15462 ms | 24593 ms | 15691 ms | 24879 ms |
+| Call type | Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median reasoning tokens | Median content tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bridge | `deepseek-v4p1-flash-1214-ultrafast` | 5 | 703 ms | 1002 ms | 737 ms | 1006 ms | 0 | 25 |
+| Catch-up | `deepseek-v4p1-flash-1214-ultrafast` | 18 | 847 ms | 2189 ms | 1051 ms | 2421 ms | 0 | 352 |
+| Catch-up | `glm-5p3` | 1 | 5847 ms | 5847 ms | 7632 ms | 7632 ms | 647 | 293 |
 
-In this run, the 5 bridge calls were answered by
-`deepseek-v4p1-flash-1214-ultrafast` (4 calls) and `glm-5p3-flash` (1 call);
-4 of the 5 bridge replies passed `checkBridge`. The 10 catch-up replies that
-returned before the script stopped waiting were all from
-`deepseek-v4p1-flash-1214-ultrafast`; all 5 catch-up scenarios triggered, and
-0 of 5 applied a verified rewrite before the 4-second catch-up timeout, so the
-plain-code schedule was used. These are observations from the recorded run,
-not a description of how Nexus chooses a model. For routing policy, see the
+This run sent `reasoning_effort: "none"`; no 400 fallback was needed. The 5
+bridge calls all came from `deepseek-v4p1-flash-1214-ultrafast`, and 5 of 5
+passed `checkBridge` (up from 4/5 in the previous run). All 5 catch-up
+scenarios triggered; 1 of 5 applied a verified rewrite (up from 0/5), with a
+median verified time of 1054 ms (n=1). The remaining scenarios kept the
+original wording, mostly because candidates exceeded the word budget. These
+are observations from the recorded run, not a description of how Nexus chooses
+a model. For routing policy, see the
 [Fireworks Nexus Auto documentation](https://docs.fireworks.ai/nexus/auto).
 
 ## Dashboard screenshots

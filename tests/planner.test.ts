@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createLedger, setPace, setState, type PointInput } from '../src/ledger';
 import { vi, afterEach } from 'vitest';
-import { buildBridgePrompt, requestBridge, schedule, shouldRewrite } from '../src/planner';
+import { buildBridgePrompt, requestBridge, resetReasoningPreference, schedule, shouldRewrite } from '../src/planner';
 
 const input: PointInput[] = [
   { id: 'p1', text: 'Open with the number', must: true },
@@ -79,10 +79,34 @@ describe('bridge', () => {
     expect(outcome.ok).toBe(false);
     expect(outcome.failure).toBe('new name');
   });
+
+  it('sends reasoning none with max_tokens 120, retries a 400 with low and remembers it', async () => {
+    resetReasoningPreference();
+    const bodies: Array<Record<string, unknown>> = [];
+    let calls = 0;
+    const fake = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      calls += 1;
+      if (calls === 1) return new Response('reasoning unsupported', { status: 400 });
+      return new Response(
+        JSON.stringify({ text: 'So the detour brings us back to the next point.', model: 'm', ttftMs: 1, totalMs: 2, outputTokens: 8, reasoningTokens: 0, contentTokens: 8 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fake);
+    const bridgeInput = { ledger: createLedger(input, 40), spoken: [], nextText: 'What we cut' };
+    expect((await requestBridge(bridgeInput)).ok).toBe(true);
+    expect(bodies[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 120 });
+    expect(bodies[1]).toMatchObject({ reasoning_effort: 'low', max_tokens: 120 });
+    expect((await requestBridge(bridgeInput)).ok).toBe(true);
+    expect(bodies[2]).toMatchObject({ reasoning_effort: 'low', max_tokens: 120 });
+    resetReasoningPreference();
+  });
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetReasoningPreference();
 });
 
 describe('shouldRewrite', () => {

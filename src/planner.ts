@@ -44,6 +44,9 @@ export interface BridgeReply {
   model: string;
   ttftMs: number;
   totalMs: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+  contentTokens?: number;
 }
 
 export interface BridgeOutcome extends BridgeReply {
@@ -65,6 +68,42 @@ export function buildBridgePrompt(spoken: string[], nextText: string): string {
   ].join('\n');
 }
 
+export type ReasoningEffort = 'none' | 'low';
+let preferredReasoning: ReasoningEffort = 'none';
+
+export function resetReasoningPreference(): void {
+  preferredReasoning = 'none';
+}
+
+export function getReasoningPreference(): ReasoningEffort {
+  return preferredReasoning;
+}
+
+async function postPlan(input: {
+  prompt: string;
+  maxTokens: number;
+  planUrl?: string;
+  signal?: AbortSignal;
+}): Promise<Response> {
+  const send = (reasoningEffort: ReasoningEffort): Promise<Response> =>
+    apiFetch(input.planUrl ?? '/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: input.prompt,
+        reasoning_effort: reasoningEffort,
+        max_tokens: input.maxTokens,
+      }),
+      signal: input.signal,
+    });
+  const first = await send(preferredReasoning);
+  if (first.status === 400 && preferredReasoning === 'none') {
+    preferredReasoning = 'low';
+    return send('low');
+  }
+  return first;
+}
+
 export async function requestBridge(input: {
   ledger: Ledger;
   spoken: string[];
@@ -72,10 +111,10 @@ export async function requestBridge(input: {
   planUrl?: string;
   signal?: AbortSignal;
 }): Promise<BridgeOutcome> {
-  const response = await apiFetch(input.planUrl ?? '/plan', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: buildBridgePrompt(input.spoken, input.nextText) }),
+  const response = await postPlan({
+    prompt: buildBridgePrompt(input.spoken, input.nextText),
+    maxTokens: 120,
+    planUrl: input.planUrl,
     signal: input.signal,
   });
   if (!response.ok) {
@@ -92,6 +131,8 @@ export interface CatchUpReply {
   ttftMs: number;
   totalMs: number;
   outputTokens: number;
+  reasoningTokens?: number;
+  contentTokens?: number;
 }
 
 export function buildCatchUpPrompt(points: CatchUpPoint[], budget: number, failures: string[] = []): string {
@@ -172,10 +213,10 @@ export async function requestCatchUpCandidate(input: {
   planUrl?: string;
   signal?: AbortSignal;
 }): Promise<CatchUpReply> {
-  const response = await apiFetch(input.planUrl ?? '/plan', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: buildCatchUpPrompt(input.points, input.budget, input.failures) }),
+  const response = await postPlan({
+    prompt: buildCatchUpPrompt(input.points, input.budget, input.failures),
+    maxTokens: 60 * input.points.length + 100,
+    planUrl: input.planUrl,
     signal: input.signal,
   });
   if (!response.ok) {
@@ -188,6 +229,8 @@ export async function requestCatchUpCandidate(input: {
     ttftMs: number;
     totalMs: number;
     outputTokens?: number;
+    reasoningTokens?: number;
+    contentTokens?: number;
   };
   return {
     candidate: parseCatchUpReply(reply.text),
@@ -195,5 +238,7 @@ export async function requestCatchUpCandidate(input: {
     ttftMs: reply.ttftMs,
     totalMs: reply.totalMs,
     outputTokens: reply.outputTokens ?? 0,
+    reasoningTokens: reply.reasoningTokens ?? 0,
+    contentTokens: reply.contentTokens ?? Math.max(0, (reply.outputTokens ?? 0) - (reply.reasoningTokens ?? 0)),
   };
 }
