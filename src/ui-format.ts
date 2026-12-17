@@ -19,6 +19,10 @@ export function sortActivity(entries: ActivityEntry[]): ActivityEntry[] {
     .map((item) => item.entry);
 }
 
+function secondsLabel(ms: number): string {
+  return (Math.round(ms / 100) / 10).toFixed(1) + ' s';
+}
+
 export interface ComingUpItem {
   id: string;
   number: string;
@@ -269,6 +273,11 @@ export function plainActivity(body: string, state: SessionState): string {
   const said = /^point said p(\d+)/.exec(body);
   if (said) return 'Point ' + said[1] + ' said';
   if (body.startsWith('bridge shown')) {
+    const timed = /^bridge shown:[\s\S]* · model (\d+) ms · drift (\d+) ms$/.exec(body);
+    if (timed) {
+      return 'Bridge written · ' + secondsLabel(Number(timed[1])) +
+        ' · shown ' + secondsLabel(Number(timed[2])) + ' after you drifted';
+    }
     return state.rewriteMs > 0 ? 'Bridge written · ' + Math.round(state.rewriteMs).toLocaleString('en-US') + ' ms' : 'Bridge written';
   }
   if (body.startsWith('bridge skipped:')) {

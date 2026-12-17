@@ -112,10 +112,12 @@ reaches zero.
   failed lines only. If the accepted set is still over budget, optional lines
   are dropped from the end. A 4-second timeout falls back to the plain-code
   schedule.
-- **Bridge** (`src/planner.ts` + `server/`): 1.5 s after going off script, once
-  a finalized tangent sentence exists, the model writes one sentence of at
-  most 22 words connecting the tangent to the next point. Bridge requests have
-  their own 10-second cooldown and are not blocked by a re-plan or catch-up.
+- **Bridge** (`src/planner.ts` + `server/`): once 1.5 s have passed since going
+  off script and at least six tangent words are available, the model writes one
+  sentence of at most 22 words connecting the tangent to the next point. It
+  uses finalized tangent sentences if any, otherwise the stable interim words
+  passed to the tracker, and never waits for a final result. Bridge requests
+  have their own 10-second cooldown and are not blocked by a re-plan or catch-up.
   The card stays until three words of the next line are said or 12 s pass, and
   a bridge that arrives after the speaker returns is discarded. The verifier
   rejects too-long sentences, trailing dashes, new numbers or names, and

@@ -57,7 +57,7 @@ export interface BridgeOutcome extends BridgeReply {
 export function buildBridgePrompt(spoken: string[], nextText: string): string {
   return [
     'You write one bridge sentence for a speaker who has drifted off script.',
-    'Last finalized sentences spoken:',
+    'Words spoken since drifting off script:',
     ...spoken.map((line) => '- ' + line),
     'Next point to reach: ' + nextText,
     'Write one sentence, at most 22 words.',

@@ -106,6 +106,8 @@ describe('live zones', () => {
     const state = stateWith({ rewriteMs: 2034 });
     expect(plainActivity('point said p1: hello', state)).toBe('Point 1 said');
     expect(plainActivity('bridge shown: a bridge', state)).toBe('Bridge written · 2,034 ms');
+    expect(plainActivity('bridge shown: a bridge · model 900 ms · drift 3100 ms', state))
+      .toBe('Bridge written · 0.9 s · shown 3.1 s after you drifted');
     expect(plainActivity('catch-up applied (normal, 1 lines shortened, 500 ms, m); shortened: p3="x"; dropped: p4, p5', state))
       .toBe('Caught up: 1 line shortened, 2 dropped');
     expect(plainActivity("catch-up kept original (negation: p4 lost 'not')", state))

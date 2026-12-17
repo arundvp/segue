@@ -12,16 +12,18 @@ const bridgeOutcome = {
 };
 
 describe('bridge simulation at 100 wpm', () => {
-  it('requests a bridge within 5 s of a tangent starting', async () => {
+  it('requests a bridge within 5 s of a 20-word tangent at 100 wpm with no final results', async () => {
     let t = 0;
     let requestedAt: number | null = null;
     let calls = 0;
+    let seen: string[] = [];
     const session = new Session(DEMO_POINTS, DEMO_TARGET_SEC, {
       now: () => t,
       log: () => {},
-      bridgeFn: async () => {
+      bridgeFn: async (input) => {
         calls += 1;
         requestedAt = t;
+        seen = input.spoken;
         return bridgeOutcome;
       },
     });
@@ -32,18 +34,21 @@ describe('bridge simulation at 100 wpm', () => {
     }
     session.addFinalSentence(DEMO_POINTS[0].text);
     const tangentStart = t;
-    const tangent = ['zebra', 'mountain', 'coffee', 'window', 'planet', 'orange', 'river', 'pencil', 'cloud', 'table'];
+    const tangent = [
+      'quokka', 'narwhal', 'platypus', 'pangolin', 'wombat', 'capybara', 'axolotl', 'okapi', 'tapir', 'lemur',
+      'gecko', 'iguana', 'pelican', 'walrus', 'badger', 'ferret', 'otter', 'marmot', 'alpaca', 'yak',
+    ];
     for (let index = 0; index < tangent.length; index += 1) {
       session.hear([tangent[index]]);
       session.tick(0.6);
       t += 600;
-      if (index === 3) session.addFinalSentence(tangent.slice(0, 4).join(' ') + '.');
     }
     await flush();
     expect(session.state.ledger.state).toBe('OFF_SCRIPT');
     expect(calls).toBeGreaterThanOrEqual(1);
     expect(requestedAt).not.toBeNull();
     expect(requestedAt! - tangentStart).toBeLessThanOrEqual(5000);
+    expect(seen.join(' ')).toContain('quokka narwhal platypus pangolin wombat capybara');
   });
 
   it('reading the demo script in order never goes off script or requests a bridge', async () => {

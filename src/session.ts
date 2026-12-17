@@ -14,6 +14,8 @@ const BRIDGE_DELAY_MS = 1500;
 const BRIDGE_COOLDOWN_MS = 10000;
 const BRIDGE_VISIBLE_MS = 12000;
 const BRIDGE_RETURN_WORDS = 3;
+const BRIDGE_MIN_TANGENT_WORDS = 6;
+const MAX_BRIDGE_WORDS = 60;
 const COOLDOWN_MS = 10000;
 export class Session extends SessionBase {
   tick(seconds: number): void {
@@ -46,6 +48,13 @@ export class Session extends SessionBase {
       const currentId = this.script[positionBefore]?.pointId ?? this.script[positionBefore - 1]?.pointId;
       const heard = alignWord(this.align, word, this.script);
       this.align = heard.state;
+      if (stateBefore !== 'OFF_SCRIPT') {
+        if (heard.state.unmatched > 0) {
+          this.missWords = [...this.missWords, word].slice(-MAX_BRIDGE_WORDS);
+        } else {
+          this.missWords = [];
+        }
+      }
       const confirmed = this.confirmedTargetFromAlignment(positionBefore);
       if (confirmed) this.confirmedTarget = confirmed;
       this.coverage.observe(currentId, word);
@@ -69,6 +78,8 @@ export class Session extends SessionBase {
         if (this.ledger.state === 'ON_SCRIPT') {
           this.offSince = null;
           this.offScriptFinalized = [];
+          this.offScriptWords = [];
+          this.missWords = [];
           this.lastFinalized = null;
           this.replannedOff = false;
           this.bridgeEndLogged = false;
@@ -102,6 +113,17 @@ export class Session extends SessionBase {
           this.offSinceElapsedSec = this.ledger.elapsedSec;
           this.replannedOff = false;
         }
+      }
+      if (this.ledger.state === 'OFF_SCRIPT') {
+        if (stateBefore !== 'OFF_SCRIPT') {
+          this.offScriptWords = [...this.missWords].slice(-MAX_BRIDGE_WORDS);
+          this.missWords = [];
+        } else {
+          this.offScriptWords = [...this.offScriptWords, word].slice(-MAX_BRIDGE_WORDS);
+        }
+      } else {
+        this.offScriptWords = [];
+        if (this.ledger.state !== 'ON_SCRIPT') this.missWords = [];
       }
     }
     this.markCompleted();
@@ -259,7 +281,7 @@ export class Session extends SessionBase {
       }
       return;
     }
-    if (this.offScriptFinalized.length === 0) return;
+    if (this.tangentWordCount() < BRIDGE_MIN_TANGENT_WORDS) return;
     const delay = this.deps.bridgeDelayMs ?? this.deps.offScriptDelayMs ?? BRIDGE_DELAY_MS;
     const waitedMs = now - this.offSince;
     const waitedElapsedMs = (this.ledger.elapsedSec - this.offSinceElapsedSec) * 1000;
@@ -275,6 +297,17 @@ export class Session extends SessionBase {
     this.lastBridgeAt = now;
     this.lastBridgeElapsedSec = this.ledger.elapsedSec;
     void this.requestBridge(nextId);
+  }
+
+  private tangentWordCount(): number {
+    const finalized = this.offScriptFinalized.reduce((sum, sentence) => sum + countWords(sentence), 0);
+    return Math.max(finalized, this.offScriptWords.length);
+  }
+
+  private bridgeSpoken(): string[] {
+    if (this.offScriptFinalized.length > 0) return [...this.offScriptFinalized];
+    const words = this.offScriptWords.join(' ').trim();
+    return words === '' ? [] : [words];
   }
 
   private currentBridgePointId(): string | undefined {
@@ -327,7 +360,7 @@ export class Session extends SessionBase {
       result = await runBridge({
         ledger: this.ledger,
         order: [nextId, ...this.order.filter((id) => id !== nextId)],
-        finalSpoken: [...this.offScriptFinalized],
+        finalSpoken: this.bridgeSpoken(),
         bridgeFn: this.deps.bridgeFn,
         nowMs: () => this.nowMs(),
       });
@@ -364,6 +397,17 @@ export class Session extends SessionBase {
     this.bridgeShownAt = this.nowMs();
     this.bridgeShownElapsedSec = this.ledger.elapsedSec;
     this.bridgeMatchedBase = this.matchedWordsInPoint(result.nextPointId);
-    this.addEvent('bridge shown: ' + result.bridgeText);
+    const shownAt = this.nowMs();
+    const driftMs = this.offSince === null
+      ? 0
+      : Math.max(
+          Math.round(shownAt - this.offSince),
+          Math.round((this.ledger.elapsedSec - this.offSinceElapsedSec) * 1000),
+        );
+    this.addEvent(
+      'bridge shown: ' + result.bridgeText +
+      ' · model ' + Math.round(result.rewriteMs) + ' ms' +
+      ' · drift ' + driftMs + ' ms',
+    );
   }
 }

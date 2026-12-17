@@ -91,17 +91,20 @@ Related timing constants are `OFF_SCRIPT_DELAY_MS = 3000` for re-planning,
 ### Bridge timing
 
 The bridge runs on its own clock, separate from re-planning and catch-up. It
-is requested **1.5 seconds** after the session enters `OFF_SCRIPT`, provided
-at least one finalized sentence from the tangent exists; if the delay has
-already passed when the first finalized tangent sentence arrives, the request
-starts immediately. Bridge requests have their own **10-second** cooldown and
-are not blocked by a re-plan or an in-flight catch-up. The bridge card stays
+is requested once **1.5 seconds** have passed since the session entered
+`OFF_SCRIPT` and at least **6 tangent words** are available, whichever is
+later. It never waits for a final result: the prompt uses finalized tangent
+sentences when any exist, otherwise the stable interim words already passed
+to the tracker. Bridge requests have their own **10-second** cooldown and are
+not blocked by a re-plan or an in-flight catch-up. The bridge card stays
 visible until the speaker has matched **3 words** of the next line or for
 **12 seconds**, whichever comes first. If the speaker comes back before the
 bridge response arrives, the late response is discarded and Activity logs
-`Bridge not needed: you came back`. At the end of the script there is no
-bridge request: when no point is pending after the current one, or the current
-last point is already credited, Activity logs
+`Bridge not needed: you came back`. A shown bridge logs its model time and the
+time since drift, for example `Bridge written · 0.9 s · shown 3.1 s after you
+drifted`. At the end of the script there is no bridge request: when no point
+is pending after the current one, or the current last point is already
+credited, Activity logs
 `Off script at the end: nothing left to bridge to` instead. Activity entries
 are sorted by their talk-time timestamp, newest first.
 

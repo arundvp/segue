@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/session';
 import type { CatchUpReply } from '../src/planner';
+import { plainActivity } from '../src/ui-format';
 
 const bridgePoints = [
   { id: 'p1', text: 'alpha beta', must: true },
@@ -18,6 +19,7 @@ const bridgeOutcome = {
   totalMs: 6,
   ok: true,
 };
+const tangent = ['zebra', 'mountain', 'coffee', 'window', 'planet', 'orange'];
 
 describe('Session bridge', () => {
   it('asks for one bridge sentence after drifting off script with a finalized tangent sentence', async () => {
@@ -26,7 +28,7 @@ describe('Session bridge', () => {
       bridgeFn: async () => bridgeOutcome,
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent went off topic.');
     await flush();
     expect(session.state.bridge).toContain('detour');
@@ -39,8 +41,8 @@ describe('Session bridge', () => {
       bridgeFn: async () => bridgeOutcome,
     });
     session.hear(['alpha', 'beta']);
-    session.addFinalSentence('zebra mountain coffee window.');
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.addFinalSentence('zebra mountain coffee window planet orange.');
+    session.hear(tangent);
     await flush();
     expect(session.state.bridge).toContain('detour');
   });
@@ -53,7 +55,7 @@ describe('Session bridge', () => {
       ...quick,
       bridgeFn: async () => ({ ...bridgeOutcome, text: 'So the detour brings us back.' }),
     });
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent went off topic.');
     await flush();
     expect(session.state.bridge).toContain('detour');
@@ -69,7 +71,7 @@ describe('Session bridge', () => {
       ...quick,
       bridgeFn: async () => { called = true; return { text: 'Bridge.', model: 'm', ttftMs: 1, totalMs: 2, ok: true }; },
     });
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent went off topic.');
     await flush();
     expect(called).toBe(false);
@@ -83,7 +85,7 @@ describe('Session bridge', () => {
       bridgeFn: async (input) => { seen = input.spoken; return bridgeOutcome; },
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent.slice(0, 4));
     session.addFinalSentence('The tangent was finalized. Another final sentence.');
     await flush();
     expect(seen).toEqual(['The tangent was finalized.', 'Another final sentence.']);
@@ -98,7 +100,7 @@ describe('Session bridge', () => {
       }),
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent went off topic.');
     await flush();
     expect(session.state.bridge).toBe('');
@@ -106,7 +108,7 @@ describe('Session bridge', () => {
     expect(session.state.events.some((event) => event.includes('bridge skipped: repeats the next point'))).toBe(true);
   });
 
-  it('requests 1.5 s after going off script only when a finalized tangent sentence exists', async () => {
+  it('requests 1.5 s after going off script once six tangent words exist', async () => {
     let t = 0;
     let calls = 0;
     const session = new Session(bridgePoints, 60, {
@@ -115,7 +117,7 @@ describe('Session bridge', () => {
       bridgeFn: async () => { calls += 1; return bridgeOutcome; },
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     expect(session.state.ledger.state).toBe('OFF_SCRIPT');
     t = 500;
     session.tick(0.5);
@@ -130,25 +132,30 @@ describe('Session bridge', () => {
     session.tick(0.001);
     await flush();
     expect(calls).toBe(1);
+    const raw = session.state.events.find((event) => event.includes('bridge shown')) ?? '';
+    const body = raw.replace(/^\d\d:\d\d:\d\d · /, '');
+    expect(plainActivity(body, session.state)).toBe('Bridge written · 0.0 s · shown 1.5 s after you drifted');
   });
 
-  it('requests the bridge as soon as a finalized sentence arrives after the delay', async () => {
+  it('waits for six tangent words after the delay without waiting for a final result', async () => {
     let t = 0;
     let calls = 0;
+    let seen: string[] = [];
     const session = new Session(bridgePoints, 60, {
       now: () => t,
       log: () => {},
-      bridgeFn: async () => { calls += 1; return bridgeOutcome; },
+      bridgeFn: async (input) => { calls += 1; seen = input.spoken; return bridgeOutcome; },
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent.slice(0, 4));
     t = 2000;
     session.tick(2);
     await flush();
     expect(calls).toBe(0);
-    session.addFinalSentence('The tangent was finalized.');
+    session.hear(tangent.slice(4, 6));
     await flush();
     expect(calls).toBe(1);
+    expect(seen.join(' ')).toContain('zebra mountain coffee window planet orange');
   });
 
   it('keeps the bridge card until three words of the next line are said', async () => {
@@ -157,7 +164,7 @@ describe('Session bridge', () => {
       bridgeFn: async () => bridgeOutcome,
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent was finalized.');
     await flush();
     expect(session.state.bridge).toContain('detour');
@@ -175,7 +182,7 @@ describe('Session bridge', () => {
       bridgeFn: async () => bridgeOutcome,
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent was finalized.');
     await flush();
     expect(session.state.bridge).toContain('detour');
@@ -199,7 +206,7 @@ describe('Session bridge', () => {
       },
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent was finalized.');
     expect(calls).toBe(1);
     session.hear(['gamma', 'delta', 'epsilon']);
@@ -222,7 +229,7 @@ describe('Session bridge', () => {
       },
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent was finalized.');
     await flush();
     expect(calls).toBe(1);
@@ -256,7 +263,7 @@ describe('Session bridge', () => {
     session.hear(['alpha', 'beta', 'gamma', 'delta', 'epsilon']);
     session.tick(0);
     expect(session.catchUpCount).toBe(1);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent was finalized.');
     await flush();
     expect(bridgeCalls).toBe(1);
@@ -272,7 +279,7 @@ describe('Session bridge', () => {
       bridgeFn: async () => bridgeOutcome,
     });
     session.hear(['alpha', 'beta']);
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('The tangent was finalized.');
     t = 1500;
     session.tick(1.5);
@@ -291,7 +298,7 @@ describe('Session bridge', () => {
     });
     session.hear(['alpha', 'beta', 'gamma', 'delta', 'epsilon']);
     expect(session.state.ledger.points[0].status).toBe('said');
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('zebra mountain coffee window.');
     await flush();
     expect(calls).toBe(0);
@@ -312,7 +319,7 @@ describe('Session bridge', () => {
     session.hear(['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel']);
     expect(session.state.ledger.points[0].credited).toBe(true);
     expect(session.state.ledger.points[0].status).toBe('pending');
-    session.hear(['zebra', 'mountain', 'coffee', 'window']);
+    session.hear(tangent);
     session.addFinalSentence('zebra mountain coffee window.');
     await flush();
     expect(calls).toBe(0);

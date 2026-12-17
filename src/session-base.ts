@@ -45,6 +45,8 @@ export class SessionBase {
   protected transcript: string[] = [];
   protected finalSpoken: string[] = [];
   protected offScriptFinalized: string[] = [];
+  protected offScriptWords: string[] = [];
+  protected missWords: string[] = [];
   protected lastFinalized: { parts: string[]; elapsedSec: number; now: number } | null = null;
   protected order: string[] = [];
   protected frozen: string[] = [];

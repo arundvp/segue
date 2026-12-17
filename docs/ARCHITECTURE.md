@@ -119,8 +119,8 @@ sequenceDiagram
   participant UI as Prompter screen
   Speech->>Session: words
   Session->>Session: tracker detects 4 non-common misses in a row
-  Note over Session: off script >= 1.5 s; finalized tangent sentence exists;<br/>bridge cooldown 10 s; skip if next point < 5 words
-  Session->>Bridge: request bridge (finalized tangent sentences, next point)
+  Note over Session: off script >= 1.5 s and >= 6 tangent words;<br/>bridge cooldown 10 s; skip if next point < 5 words
+  Session->>Bridge: request bridge (finalized tangent sentences or interim words, next point)
   Bridge->>API: one /plan call
   API->>FW: chat completions (model auto)
   FW-->>API: sentence, served model, timings
@@ -144,18 +144,20 @@ sequenceDiagram
 
 The tracker goes off script after four non-common words in a row match nothing
 in the window; common words neither count nor reset that run. Once the session
-has been off script for 1.5 seconds and has at least one finalized sentence of
-the tangent, the bridge is requested (or immediately when that first finalized
-sentence arrives after the delay). It has its own 10-second cooldown and is
-not blocked by a re-plan or catch-up. The bridge prompt uses the finalized
-tangent sentences plus the next point and asks for one sentence of at most 22
-words that returns to the topic without new facts. The server forwards one `/plan`
+has been off script for 1.5 seconds and at least six tangent words are
+available, the bridge is requested; it never waits for a final result. It has
+its own 10-second cooldown and is not blocked by a re-plan or catch-up. The
+bridge prompt uses finalized tangent sentences when any exist, otherwise the
+stable interim words passed to the tracker, plus the next point, and asks for
+one sentence of at most 22 words that returns to the topic without new facts.
+The server forwards one `/plan`
 call to Fireworks with model `auto` and returns the text, served model and
 timings. `checkBridge` runs in code and returns `pass` or a specific reason:
 empty, too long, ends with a dash, new number, new name or repeats the next
 point. Only a passing sentence appears in the Bridge back card, shown in its
 own amber zone above the Frozen lines, until the speaker says three words of
-the next line or 12 seconds pass. If the speaker returns before the reply
+the next line or 12 seconds pass. A shown bridge Activity entry includes its
+model time and how long after drift it appeared. If the speaker returns before the reply
 arrives, the reply is discarded and Activity logs `Bridge not needed: you came
 back`. A rejected sentence never becomes a red banner; it is logged in
 Activity as `Bridge skipped: reason` while the original script stays in place.
