@@ -5,7 +5,8 @@ your script word by word, tolerates small mishearings, and shows the words you
 skipped. The next two lines stay frozen. When you drift off script or fall
 behind the clock, plain code re-schedules the remaining points — in your order,
 dropping optional points from the end until the words fit — and a language
-model writes at most one bridge sentence to carry you back.
+model can write one bridge sentence or shortened catch-up lines. Plain code
+checks every model-written line before it is shown.
 
 ## Try it online
 
@@ -13,6 +14,53 @@ Live preview: **https://YOUR-SEGUE-URL.onrender.com** (replace this placeholder 
 
 Enter the access code you were given. Segue keeps it for this browser session
 only, and asks again in a new session.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) — runtime, catch-up and bridge diagrams
+- [How it works](docs/HOW-IT-WORKS.md) — tracker, must-say guard and verifier rules
+- [How it was built](docs/HOW-IT-WAS-BUILT.md) — git timeline, method, live bugs and tests
+- [Fireworks Nexus usage](docs/NEXUS.md) — build-time usage and measured runtime results
+- [Screenshots](docs/SCREENSHOTS.md) — every live state with captions
+- [Measured live results](results-live.md) — per-model counts and timings
+
+### Runtime architecture
+
+```mermaid
+flowchart LR
+  subgraph S["Server: Node + Express"]
+    health["GET /healthz"]
+    assets["dist/ static files"]
+    gate["Access gate<br/>constant-time code check"] --> limits["In-memory limits<br/>30 calls/min per IP<br/>daily cap 500"]
+    limits --> plan["POST /plan"]
+    plan -->|"model: auto"| fireworks["Fireworks chat completions<br/>streamed SSE"]
+    fireworks --> plan
+  end
+  subgraph B["Browser: desktop Chrome"]
+    mic["Microphone"] --> speech["Chrome speech recognition<br/>interim + final results"]
+    speech --> source["Speech source<br/>mic.ts"]
+    source --> tracker["Tracker / aligner<br/>fuzzy match, 40-word window"]
+    source --> coverage["Coverage counter<br/>final sentences"]
+    tracker --> ledger[("Ledger<br/>points, clock, pace, state")]
+    coverage --> ledger
+    ledger --> guard["Must-say guard<br/>reserve time for must-say"]
+    ledger --> verifier["Verifier<br/>bridge + catch-up checks"]
+    guard --> scheduler["Plain-code scheduler"]
+    scheduler --> ledger
+    ledger --> screen["Prompter screen<br/>Now / Next / Coming up / Activity"]
+    screen --> session["Session controller"]
+    session --> ledger
+    session -->|"POST /plan<br/>x-access-code"| gate
+  end
+```
+
+### Live screenshots
+
+![Live and on script](docs/screenshots/03-live-on-script.png)
+
+![Off script with a bridge card](docs/screenshots/04-off-script-bridge.png)
+
+![Catch-up with a shortened line](docs/screenshots/05-catch-up-shortened.png)
 
 ## Run it
 
@@ -25,6 +73,7 @@ npm test                  # all tests pass without any API key
 npm run dev               # starts the server and the page
 npm run build             # writes the production page to dist/
 npm start                 # one server for dist/ and the API
+npm run screenshots       # regenerates docs/screenshots and docs/SCREENSHOTS.md
 npm run bench             # replay benchmark (no key needed)
 ```
 
@@ -47,16 +96,21 @@ reaches zero.
 - **Tracker** (`src/aligner.ts`): a heard word matches when the edit distance is
   at most 1 for words of five letters or fewer and at most 2 for longer words.
   The position advances only when two of the last three heard words match
-  consecutive script words; a stray word can never jump it. A point counts as
-  said at 70% of its words, and every skipped script word is listed in Missed.
-- **Scheduler** (`src/planner.ts`): plain code. Script order is kept; optional
-  points are dropped from the end until the planned words fit the budget.
+  consecutive script words and at least one is a non-common word. Numbers are
+  canonicalised before comparison, and a point counts as said at 60% of its
+  non-common words.
+- **Scheduler and catch-up** (`src/planner.ts`, `src/catchup*.ts`): plain code
+  keeps script order and drops optional points from the end until the planned
+  words fit. When the speaker is behind, the model can write shortened lines
+  for three parallel candidates; the verifier checks every candidate and one
+  repair call is made if all three fail. A 4-second timeout falls back to the
+  plain-code schedule.
 - **Bridge** (`src/planner.ts` + `server/`): after three seconds off script, the
   model writes one sentence of at most 22 words connecting the last spoken line
-  to the next point. It is rejected if it contains a number or a name that is
-  not in the script or the spoken text. Time to first token and total time are
-  logged for every call. Measured over 20 calls: median 1.9 s to first token,
-  slowest 3.9 s, all 20 served by the ultra-fast route.
+  to the next point. The verifier rejects too-long sentences, trailing dashes,
+  new numbers or names, and sentences that repeat the next point; rejected
+  bridges are logged in Activity, not shown as a banner. Time to first token
+  and total time are logged for every call.
 
 ## Benchmark results
 
@@ -88,8 +142,8 @@ five checks: budget, must-say, already-said, duplicate, drop.
 | talk-5/reorder | pass | pass | pass | pass | pass | 0 |
 
 All 20 scenarios pass every check. Time to a scheduled plan is 0 ms because
-scheduling is code; the benchmark does not exercise the bridge call, which
-needs a key.
+scheduling is code; the benchmark's live catch-up and bridge measurements are
+recorded in [`results-live.md`](results-live.md).
 
 ## Known limits
 
@@ -99,10 +153,11 @@ needs a key.
   Whisper needs an account whose plan includes `/audio/transcriptions`: the
   Nexus plan key used for development answers 403 "This endpoint is not
   included", so the setting is present but unusable there.
-- **The model writes only the bridge.** It cannot rewrite content, so a point
-  that is too long for the clock is dropped, never shortened.
-- **A bridge can be rejected.** Numbers and names not present in the script or
-  the speech fail verification, and the page shows why.
+- **The model writes text only.** It writes bridge sentences and catch-up
+  candidates; plain code decides whether a rewrite is shown. If no catch-up
+  candidate passes, optional points are dropped to fit the time.
+- **A bridge or rewrite can be rejected.** The verifier reports the specific
+  reason in Activity and keeps the original script on screen.
 - **The server holds your key.** A public deployment is gated by `ACCESS_CODE`,
   a per-IP minute limit and a daily call cap; keep the access code private.
   `/plan` forwards any prompt it is given.

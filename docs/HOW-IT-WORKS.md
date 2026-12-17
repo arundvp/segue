@@ -1,0 +1,116 @@
+# How Segue works
+
+Segue is a rehearsal teleprompter that follows the speaker. It keeps the script
+in code, listens for the speaker's words, and asks a language model only to
+write text. Every threshold below is read from the current source code.
+
+## What code decides and what the model writes
+
+| What happens | Who decides |
+| --- | --- |
+| Script order, Frozen lines, point statuses, clock, measured pace and script state | Plain code (`src/ledger.ts`, `src/session*.ts`, `src/planner.ts`) |
+| Matching heard words, fuzzy matching, numbers and the 60% point-completion rule | Plain code (`src/aligner.ts`, `src/numbers.ts`, `src/coverage.ts`) |
+| Reserving time for must-say points and dropping optional points | Plain code (`src/must-say-guard.ts`, `src/planner.ts`) |
+| Triggering catch-up, choosing normal or minimum mode, timeout and fallback | Plain code (`src/session.ts`, `src/catchup*.ts`) |
+| Checking every bridge and catch-up candidate before display | Plain code (`src/verifier.ts`, `src/catchup-verify.ts`) |
+| Writing one bridge sentence | Model, as text only (`src/planner.ts` prompt) |
+| Writing shortened catch-up lines or optional drops | Model, as text only (`src/planner.ts` prompt) |
+| Showing, rejecting, dropping or applying anything | Plain code, never the model |
+
+The model never changes the ledger, the clock or a point status. It receives a
+prompt and returns text; plain code parses that text, checks it and either
+shows it or rejects it.
+
+## The tracker
+
+Heard words are normalised by ignoring case and punctuation. A heard word
+matches a script word when their edit distance is at most **1 for words up to
+5 letters** and at most **2 for longer words** (`src/aligner.ts`). A truncated
+word also matches when the shorter word is at least **3 letters** long and the
+longer word starts with it with a length difference of at most **8**.
+
+Numbers are canonicalised before comparison (`src/numbers.ts`): digits and
+words cover **0–100**, ordinals, percentages and decades, so `14` matches
+`fourteen`, `1st` matches `first`, and `20%` matches `twenty percent`.
+
+The aligner looks ahead up to `WINDOW = 40` script words. Position advances
+only when `CONFIRMATIONS = 2` of the last `CONFIRMATION_WINDOW = 3` heard
+words match consecutive script words in order, and at least one of those two
+is a non-common word. Common words alone can never confirm progress across a
+point boundary. `UNMATCHED_LIMIT = 6` unmatched words put the session into
+`OFF_SCRIPT`. When two confirming words land in a later point, the event is
+`SKIPPED`; `followSpeaker` moves that later point to `Now` and drops the
+skipped optional point so the screen follows the speaker.
+
+A point counts as **said** when at least **60%** of its non-common words have
+been matched (`0.6` in `src/coverage.ts`). If a point has only common words,
+all of its words count. Words from Chrome's final sentences are also fed into
+coverage, so a point can still be credited for words that only appear in the
+final result.
+
+Pace is measured over a rolling **20-second** window (`PACE_WINDOW_SEC = 20`)
+after at least **10 words** (`MIN_WORDS_FOR_PACE = 10`) and **5 seconds**
+(`MIN_SECONDS_FOR_PACE = 5`). Measured pace is clamped to **60–300 wpm**
+(`MIN_PACE = 60`, `MAX_PACE = 300`).
+
+## The must-say guard
+
+The guard runs when pace is measured and catch-up is not busy
+(`src/must-say-guard.ts`, called from `src/session-base.ts`). It computes the
+remaining word capacity as measured pace times minutes left, then reserves
+every pending must-say point's words multiplied by **1.1** (a **10%** margin,
+literal `1.1` in `must-say-guard.ts`). Optional points stay only while they fit
+in the leftover capacity, taken in script order. The first Frozen line and any
+point the speaker has started are never dropped; an unstarted optional point in
+the second Frozen slot can be dropped. Each drop is logged as
+`dropped pX to protect pY`.
+
+Related timing constants are `OFF_SCRIPT_DELAY_MS = 3000` and
+`COOLDOWN_MS = 10000` in `src/session.ts`, `MIN_WORDS_FOR_DRIFT = 20`,
+`CATCH_UP_COOLDOWN_MS = 15000`, `CATCH_UP_MIN_GAP_MS = 5000`,
+`CATCH_UP_OVER_BUDGET = 0.1` and `PACE_BUDGET_DROP = 0.15` in
+`src/session-base.ts`, and `CATCH_UP_TIMEOUT_MS = 4000` in
+`src/catchup-run.ts`. The Cut 60 seconds action never leaves fewer than
+**30 seconds** remaining (`src/ledger.ts`); the UI disables the button when a
+60-second cut would leave fewer than 30 seconds.
+
+## The verifier
+
+### Bridge checks
+
+`checkBridge` in `src/verifier.ts` returns `pass` or the first specific reason.
+The prompt asks for at most **22 words**, and the verifier enforces these rules:
+
+| Check | Current rule | Example rejected |
+| --- | --- | --- |
+| Empty | At least one word is required | `""` |
+| Too long | More than **22** words | A 23-word sentence |
+| Ends with a dash | Trimmed text must not end with `-`, an en dash or an em dash | `So the detour brings us back to the ask and—` |
+| New number | A digit token must already appear in the script or spoken text | `We shipped it in 2024.` |
+| New name | A capitalised word after the first must already appear in the script or spoken text | `That is exactly what Priya warned us about.` |
+| Repeats the next point | If the next point has more than 2 words, the bridge must not end with all of them; if it has 2 or fewer, no word of 3+ letters from it may appear | `So the detour brings us to what we cut.` for next point `What we cut` |
+
+### Catch-up checks
+
+`inspectCatchUp` in `src/catchup-verify.ts` checks candidates in this order:
+structure, budget/minimum line limit, line length, numbers, names, negation,
+coverage and sentence. `MINIMUM_BUDGET = 10` switches from normal mode to
+minimum mode; `MINIMUM_RATIO = 0.6`.
+
+| Check | Current rule | Example rejected |
+| --- | --- | --- |
+| Structure | No unknown ids, no already-said points, no duplicates, no must-say point dropped, and every must-say point appears once | `drop| p3` when `p3` is must-say |
+| Budget (normal mode, budget ≥ 10) | Total words at or under the budget and at least **60%** of the budget | A 50-word candidate for a 30-word budget, or 15 words for 30 |
+| Minimum mode line limit (budget < 10) | Each line between `minimumLineFloor` (distinct number tokens, ignoring word-form `one`, `first`, `second`) and `minimumLineLimit = max(floor(original words × 0.6), floor)` | A 10-word line reduced to 7 words when the limit is 6 |
+| Line length | No line may be longer than its original point's word count | A 13-word rewrite of a 12-word point |
+| Numbers | Every number in the original must remain, and no new number may be added; word-form `one`, `first` and `second` are ignored here, while digits such as `1`, `1st` and `2nd` still count | Changing `fourteen` to `forty`, dropping `nine`, or adding `2026` |
+| Names | No capitalised word after the first that is absent from the original | Adding `Priya` to a point that did not name her |
+| Negation | If the original has `not`, `no`, `never`, `n't` or `without`, the rewrite must keep a negation; `without` counts as preserving one | `We do not remove a security check` → `We remove a security check` loses `not` |
+| Coverage | At least **50%** of the rewrite's non-common words must come from the original (`kept.length * 2 >= lineWords.length`) | Replacing the original content words with a different plan |
+| Sentence | No semicolon; at least **8 words**; keeps at least **65%** of the original's non-common words | `Fourteen to five; nine days to two; security check not removed.` |
+
+Normal mode selects the passing candidate whose total word count is closest to
+the budget. If all three candidates fail, one repair call is made with the
+failure messages; if that fails, or the whole attempt exceeds **4 seconds**,
+the plain-code schedule is used. Every threshold here is the current value in
+the source files named above.

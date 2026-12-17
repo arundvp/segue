@@ -1,0 +1,57 @@
+# How it was built
+
+## Timeline from git history
+
+- **2026-12-14** — `cb7967c` project setup with Vite, TypeScript, Vitest and CI; `fd5665c` ledger as the single source of truth; `aa6aed1` six-check verifier; `0860c98` sliding-window aligner; `a222cdd` Express `/plan` streaming route; `115f8b7` planner with parallel candidates; `a97a788` replay benchmark; `5b66466` prompter page; `1c9995f` fuzzy aligner; `12ca84e` plain-code schedule; `b8d4672` verified bridge sentence; `b58c2f8` integration suite over all fixtures.
+- **2026-12-15** — `445553d` keep Chrome speech updates flowing after revisions; `81ddb1b` harden recognizer restarts, watchdog and mic status; `aa30c3d` track Chrome transcripts as one global final-then-interim sequence; `c3cc0f3` hold back the last interim word until followed or finalized; `ef483a3` match numbers, credit final sentences and list missed must-say points; `4d33431` add catch-up trigger and Cut 60 seconds; `a84f696` add catch-up rewrites, verifier, candidate selection and benchmark; `3aa5f57` allow full-length catch-up lines, accept `without` negation and repair failed candidates; `425097d` measure pace before catch-up, replan on pace drops and guard must-say points; `122c981` measure rolling pace, add sentence quality and timeout fallback, match original wording.
+- **2026-12-16** — `aca9d4d` reskin as a dark stage prompter; `81da105` add production hosting, access gate and call limits; `3ac72cb` refine bridge, cut, dropped-line, end-state and live layout behavior.
+
+## Method
+
+The work followed a spec-first loop: write the behaviour down, add the failing
+test for that behaviour, then make one small commit for the step. The git
+history keeps those steps visible, including the early `Step 1` through
+`Step 10` commits. After the first live microphone run, fixes were driven by
+what the real Chrome recognizer did rather than by assumptions in unit tests.
+The same pattern continued through the interface pass: each visual or state
+fix was covered by a test or a browser check before the next one.
+
+## Three bugs found by live microphone testing
+
+1. **Chrome recognition stopped after about 90 seconds with no on-screen
+   error.** The session silently stopped producing words. `81ddb1b` hardened
+   the recognizer with delayed restarts, exponential backoff up to 5 seconds, an
+   8-second watchdog, and visible status/error reporting.
+2. **Interim revisions produced doubled and reordered words.** Chrome moved
+   words between its interim results, producing output such as
+   `hello hello how are hello how are you you`. `aa30c3d` changed the Chrome
+   source to track one global final-then-interim sequence instead of tracking
+   each result separately.
+3. **The last interim word was emitted before Chrome finished revising it.**
+   `out of comp` was emitted before it became `out of compliance`. `c3cc0f3`
+   held back the final word of the non-final part until another word followed
+   or the result became final.
+
+## Tests
+
+The current test run on **2026-12-16** passed **41 test files and 298 tests**
+(`npm test`, which first runs the TypeScript check and Vite build).
+
+Coverage includes:
+
+- ledger, clock, word budget, point status and number canonicalisation;
+- fuzzy alignment, skip detection, content-word confirmation, coverage and
+  final-sentence crediting;
+- planner, bridge prompt/checks, catch-up trigger, normal and minimum modes,
+  verifier checks, repair, timeout fallback, must-say guard and replay
+  simulations;
+- Chrome microphone state machine, restart/watchdog behavior, WebSocket
+  streaming, WAV encoding and final transcript handling;
+- Express routes, access-code enforcement, in-memory rate and daily limits,
+  production route disabling, static serving and the Vite proxy route list;
+- UI formatting, live states, end-state summaries, event wording, `Now`
+  following the speaker, and a built-front-end scan for Fireworks key prefixes.
+
+The tests do not call Fireworks unless explicitly run against a live key; the
+live model measurements are recorded separately in
+[`results-live.md`](../results-live.md).
