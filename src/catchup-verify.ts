@@ -10,6 +10,7 @@ export type CatchUpResult = 'pass' | CatchUpCheck;
 export interface CatchUpFailure { check: CatchUpCheck; pointId?: string; token?: string; message: string; }
 export const MINIMUM_BUDGET = 10;
 export const MINIMUM_RATIO = 0.6;
+export const MIN_SENTENCE_WORDS = 8;
 export type CatchUpMode = 'normal' | 'minimum';
 export function catchUpMode(budget: number): CatchUpMode { return budget < MINIMUM_BUDGET ? 'minimum' : 'normal'; }
 
@@ -102,7 +103,9 @@ export function sentenceAllowed(originalText: string, line: CatchUpLine): boolea
 function sentenceFailure(originalText: string, line: CatchUpLine): CatchUpFailure | null {
   if (line.text.includes(';')) return fail('sentence', 'sentence: ' + line.id + " contains ';'", line.id, ';');
   const words = line.text.split(/\s+/).filter(Boolean);
-  if (words.length < 8) return fail('sentence', 'sentence: ' + line.id + ' has ' + words.length + ' words (minimum 8)', line.id, String(words.length));
+  if (words.length < MIN_SENTENCE_WORDS) {
+    return fail('sentence', 'sentence: ' + line.id + ' has ' + words.length + ' words (minimum ' + MIN_SENTENCE_WORDS + ')', line.id, String(words.length));
+  }
   const source = nonCommon(originalText);
   if (source.length === 0) return null;
   const kept = source.filter((word) => words.some((candidate) => fuzzyMatch(word, candidate)));

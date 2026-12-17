@@ -1,17 +1,17 @@
 import {
-  createLedger, markDropped, markSpoken, pendingPoints, restorePoint, setFrozenLines, setPace,
+  countWords, createLedger, markDropped, markSpoken, pendingPoints, restorePoint, setFrozenLines, setPace,
   type Ledger, type PointInput,
 } from './ledger.ts';
 import { buildScript, initialAlignState, isCommon, type AlignState, type ScriptWord } from './aligner.ts';
 import { schedule, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
-import { afterFrozenBudget, afterFrozenWords, displayedFrozenTexts, matchingPoints, rewindAlign, type CatchUpFn } from './catchup.ts';
+import { catchUpScope, matchingPoints, pendingOrderIds, rewindAlign, type CatchUpFn } from './catchup.ts';
 import { PaceTracker } from './pace.ts';
 import { runMustSayGuard } from './must-say-guard.ts';
 import { frozenTexts, sessionStateFor, type SessionState } from './view.ts';
 import { completeSession } from './session-completion.ts';
-import { projectionFor } from './projection.ts';
+import { projectedFinishSec, projectionFor } from './projection.ts';
 
 export interface SessionDeps {
   now?: () => number;
@@ -81,6 +81,7 @@ export class SessionBase {
   protected paceTracker = new PaceTracker();
   protected catchUps = 0;
   protected catchUpBusy = false;
+  protected guardDropped = false;
   protected events: string[] = [];
   protected restoredAt = new Map<string, number>();
   protected lastHeardSec: number | null = null;
@@ -111,12 +112,17 @@ export class SessionBase {
 
   catchUpDue(): boolean {
     if (this.ledger.state !== 'ON_SCRIPT' || !this.paceMeasured) return false;
-    const budget = afterFrozenBudget(this.ledger, displayedFrozenTexts(this.ledger, this.order, this.frozen));
-    if (afterFrozenWords(this.ledger, this.order) <= budget * (1 + CATCH_UP_OVER_BUDGET)) return false;
+    const scope = catchUpScope(this.ledger, this.order, this.originals, this.nextPointStarted());
+    const candidateWords = scope.points.reduce((total, point) => total + countWords(point.text), 0);
+    const overBudget = candidateWords > scope.budget * (1 + CATCH_UP_OVER_BUDGET);
+    const guardNeedsCatchUp = this.guardDropped &&
+      this.projectionBehind(scope.frozenIds[0]) &&
+      scope.points.some((point) => point.must && point.status === 'pending' && !this.shortened.has(point.id));
+    if (!overBudget && !guardNeedsCatchUp) return false;
     const since = this.nowMs() - this.lastCatchUpAt;
     if (since < CATCH_UP_MIN_GAP_MS) return false;
     const paceShrank = this.lastCatchUpBudget !== null && this.lastCatchUpBudget > 0 &&
-      budget < this.lastCatchUpBudget * (1 - PACE_BUDGET_DROP);
+      scope.budget < this.lastCatchUpBudget * (1 - PACE_BUDGET_DROP);
     return paceShrank || since >= CATCH_UP_COOLDOWN_MS;
   }
 
@@ -166,6 +172,16 @@ export class SessionBase {
     const ordered = this.order.find((id) => pending.has(id));
     if (ordered) return ordered;
     return pendingPoints(this.ledger)[0]?.id;
+  }
+
+  protected nextPointStarted(): boolean {
+    const nextId = pendingOrderIds(this.ledger, this.order)[1];
+    return nextId === undefined ? true : this.pointStarted(nextId);
+  }
+
+  protected projectionBehind(activeId?: string): boolean {
+    const projection = projectionFor(this.ledger, activeId);
+    return projectedFinishSec(this.ledger, projection.totalWords) > this.ledger.targetSec;
   }
 
   protected matchedWordsInPoint(id: string): number {
@@ -302,6 +318,7 @@ export class SessionBase {
     this.order = result.order;
     this.frozen = result.frozen;
     this.reconcilePlan();
+    if (result.drops.length > 0) this.guardDropped = true;
     for (const drop of result.drops) this.addEvent('dropped ' + drop.id + ' to protect ' + drop.protect);
     this.script = buildScript(matchingPoints(this.ledger, this.originals));
     this.align = rewindAlign(this.script, oldScript, oldPosition);

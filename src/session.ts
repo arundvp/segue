@@ -167,9 +167,11 @@ export class Session extends SessionBase {
     if (this.catchUpBusy || !this.catchUpDue()) {
       return;
     }
-    const request = catchUpRequest(this.ledger, this.order, this.frozen, this.originals);
+    this.guardDropped = false;
+    const request = catchUpRequest(this.ledger, this.order, this.frozen, this.originals, this.nextPointStarted());
+    let preDropped: string[] = [];
     if (request.dropIds.length > 0) {
-      this.applyCatchUp({ lines: [], drops: [] }, request.eligible, request.dropIds);
+      preDropped = this.applyCatchUp({ lines: [], drops: [] }, request.eligible, request.dropIds).dropped;
     }
     if (request.eligible.length === 0) {
       return;
@@ -177,10 +179,10 @@ export class Session extends SessionBase {
     this.lastCatchUpAt = this.nowMs();
     this.lastCatchUpBudget = request.budget;
     this.catchUps += 1;
-    void this.runCatchUp(request);
+    void this.runCatchUp(request, preDropped);
   }
 
-  private async runCatchUp(request: CatchUpRequestInput): Promise<void> {
+  private async runCatchUp(request: CatchUpRequestInput, preDropped: string[] = []): Promise<void> {
     this.catchUpBusy = true;
     this.rewriting = true;
     this.keptReason = '';
@@ -205,11 +207,12 @@ export class Session extends SessionBase {
         log(JSON.stringify({ message: 'catch-up timed out, used plain plan' }));
       } else if (result.ok) {
         const applied = this.applyCatchUp(result.candidate, request.eligible, request.dropIds, request.budget);
+        const dropped = [...new Set([...preDropped, ...applied.dropped])];
         this.model = result.reply?.model ?? '';
         this.rewriteMs = result.reply?.totalMs ?? 0;
         this.caughtUpMs = Math.round(this.nowMs() - started);
         const label = result.repaired ? 'catch-up repaired' : 'catch-up applied';
-        this.addEvent(catchUpAppliedEvent(request.mode, applied, this.caughtUpMs, this.model, label));
+        this.addEvent(catchUpAppliedEvent(request.mode, { ...applied, dropped }, this.caughtUpMs, this.model, label));
       } else {
         this.apply(this.schedulePlan());
         this.keptReason = 'kept original (' + result.reason + ')';
@@ -235,6 +238,10 @@ export class Session extends SessionBase {
     const oldPosition = this.align.position;
     this.reconcilePlan();
     const frozenIds = currentFrozenIds(this.ledger, this.order);
+    const nextId = frozenIds[1];
+    const nextStarted = nextId === undefined ? true : this.pointStarted(nextId);
+    const lockedIds = [frozenIds[0], ...(nextId && nextStarted ? [nextId] : [])]
+      .filter((id): id is string => id !== undefined);
     const result = applyCatchUpToLedger(
       this.ledger,
       eligible,
@@ -244,6 +251,7 @@ export class Session extends SessionBase {
       dropIds,
       budget,
       frozenIds[0],
+      lockedIds,
     );
     this.ledger = setFrozenLines(result.ledger, result.frozen);
     this.order = result.orderIds;

@@ -41,7 +41,8 @@ coverage counter credits only words heard while the tracker is inside that
 point. Both update the ledger,
 which is the single source of truth for point status, clock, measured pace and
 script state. Plain code runs the must-say guard and scheduler, reserving time
-for must-say points and keeping the two Frozen lines stable. The verifier
+for must-say points, keeping Now fixed and allowing an unstarted Next line to
+be shortened while locking it once the speaker starts it. The verifier
 checks every model-written bridge or catch-up candidate before the prompter
 screen is allowed to show it. In production the same Node server serves
 `dist/`, answers `/healthz`, and exposes the API. API routes pass through the
@@ -87,12 +88,16 @@ sequenceDiagram
   Session-->>UI: Shortened to fit, dropped lines, Activity
 ```
 
-Catch-up starts only when the speaker is `ON_SCRIPT`, pace has been measured,
-and words after the Frozen lines exceed the after-Frozen budget by more than
-10%, subject to the minimum-gap and cooldown rules. Plain code first drops
-optional points from the end until the remaining lines are within 35% of the
-budget, then gives every remaining line its own cap based on its share of the
-remaining words, with a 60% floor and a floor for its numbers. The model is
+Catch-up starts only when the speaker is `ON_SCRIPT` and pace has been
+measured. It fires when candidate words exceed the budget by more than 10%,
+or after the must-say guard drops lines while the projection is still behind
+and a must-say line is unshortened, subject to the minimum-gap and cooldown
+rules. The unstarted Next line is a candidate when it can be shortened; Now is
+never rewritten or dropped, and Next becomes locked once any of its words is
+matched. Plain code first drops optional points from the end until the
+remaining lines are within 35% of the budget, then gives every remaining line
+its own cap based on its share of the remaining words, with a 60% floor and a
+floor for its numbers. The model is
 asked for three candidates in parallel, one rewritten line per id within its
 cap. Every returned line is checked by plain code for cap, line length,
 numbers, names, negation, coverage and sentence quality. Passing lines are

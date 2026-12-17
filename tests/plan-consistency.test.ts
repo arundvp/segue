@@ -78,8 +78,17 @@ describe('plan consistency after the live 0:15 cut', () => {
     ]);
     expect((session as unknown as { order: string[] }).order).toEqual(['p2', 'p4']);
     expect(state.frozen).toEqual([DEMO_POINTS[1].text, SHORT_P4]);
+    expect(state.nextShortened).toEqual({
+      originalWords: countWords(DEMO_POINTS[3].text),
+      currentWords: countWords(SHORT_P4),
+    });
     expect(state.planned).toEqual([]);
     expect(droppedInPlan(state)).toEqual([]);
+    expect(state.ledger.paceWpm).toBe(102);
+    expect(clockSummary(state)).not.toContain('behind');
+    expectProjectionMatchesShown(session);
+    expect(state.events.find((event) => event.includes('catch-up applied')) ?? '')
+      .toContain('shortened: p4="' + SHORT_P4 + '"');
   });
 
   it('never shows a dropped point under Now or Next and promotes p4 when dropped p3 was Next', async () => {
@@ -121,7 +130,7 @@ describe('plan consistency after the live 0:15 cut', () => {
     expect(state.ledger.points[1].status).toBe('said');
     expect(state.ledger.points[2].status).toBe('pending');
     expect(state.frozen[0]).toBe(DEMO_POINTS[2].text);
-    expect(state.frozen[1]).toBe(DEMO_POINTS[3].text);
+    expect(state.frozen[1]).toBe(SHORT_P4);
     expect(droppedInPlan(state)).toEqual([]);
   });
 

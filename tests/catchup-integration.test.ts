@@ -49,8 +49,12 @@ describe('catch-up integration over every fixture slow variant', () => {
       const state = session.state;
       expect(state.keptReason).toBe('');
       expect(state.caughtUpMs).not.toBeNull();
-      expect(state.frozen).toEqual(beforeFrozen);
-      expect(state.planned.some((line) => line.shortened)).toBe(true);
+      expect(state.frozen[0]).toBe(beforeFrozen[0]);
+      if (state.frozen[1] !== beforeFrozen[1]) {
+        expect(state.nextShortened).toBeDefined();
+        expect(state.frozen[1].split(/\s+/).length).toBeLessThan(beforeFrozen[1].split(/\s+/).length);
+      }
+      expect(state.nextShortened !== undefined || state.planned.some((line) => line.shortened)).toBe(true);
       const pendingMust = state.ledger.points.filter((point) => point.must && point.status === 'pending');
       for (const point of pendingMust) {
         expect(state.planned.some((line) => line.id === point.id) || state.frozen.includes(point.text)).toBe(true);

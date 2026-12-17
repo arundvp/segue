@@ -1,4 +1,4 @@
-import { pendingPoints, type Ledger } from './ledger.ts';
+import { countWords, pendingPoints, type Ledger } from './ledger.ts';
 
 export type ChipState = 'said' | 'scheduled' | 'at risk';
 
@@ -31,6 +31,7 @@ export interface SessionState {
   missed: string[];
   events: string[];
   originals: Map<string, string>;
+  nextShortened?: { originalWords: number; currentWords: number };
 }
 
 export const FROZEN_COUNT = 2;
@@ -110,6 +111,12 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
     ? parts.order.filter((id) => pendingIds.has(id))
     : pending.map((point) => point.id);
   const missed = parts.missedIds.map((id) => parts.ledger.points.find((point) => point.id === id)?.text ?? '').filter(Boolean);
+  const nextId = order[1];
+  const nextPoint = nextId ? parts.ledger.points.find((point) => point.id === nextId) : undefined;
+  const nextOriginal = nextId ? parts.originals.get(nextId) : undefined;
+  const nextShortened = nextId && nextPoint && nextOriginal !== undefined && parts.shortened.has(nextId)
+    ? { originalWords: countWords(nextOriginal), currentWords: countWords(nextPoint.text) }
+    : undefined;
   return {
     ledger: parts.ledger,
     frozen: frozenTexts(order, parts.ledger),
@@ -121,6 +128,7 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
     transcript: parts.transcript,
     events: parts.events,
     originals: parts.originals,
+    nextShortened,
     model: parts.model,
     rewriteMs: parts.rewriteMs,
     rewriting: parts.rewriting,

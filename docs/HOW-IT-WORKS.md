@@ -154,10 +154,13 @@ The prompt asks for at most **22 words**, and the verifier enforces these rules:
 ### Catch-up checks
 
 Before the model is called, plain code applies the plan: it drops optional
-points from the end until the remaining after-Frozen words are within
-**35%** of the budget (`CATCH_UP_PLAN_OVER_BUDGET = 0.35`). With a budget
-under **10** (`MINIMUM_BUDGET = 10`) it drops every optional point after
-Frozen. Each remaining point then gets its own cap:
+points from the end until the remaining candidate words are within **35%** of
+the budget (`CATCH_UP_PLAN_OVER_BUDGET = 0.35`). The candidates are the points
+after the two stage lines plus the Next line itself when it has not been
+started and can be shortened. With a budget under **10**
+(`MINIMUM_BUDGET = 10`) it drops every optional candidate point. The line under
+Now is never rewritten or dropped, and Next is locked as soon as any of its
+words has been matched. Each remaining point then gets its own cap:
 `min(original words, max(floor(original words × budget / total words),
 ceil(original words × 0.6), distinct number tokens))`. The prompt lists each
 line as `p3 | max 18 words | text` and asks for one rewritten line per id

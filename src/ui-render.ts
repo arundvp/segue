@@ -178,8 +178,13 @@ export function renderLive(model: LiveRenderModel): void {
   setText('bridge-text', bridge);
   const nowText = ended ? '' : currentLine(state);
   const nextText = ended ? '' : nextLine(state);
+  const nextShortened = ended ? undefined : state.nextShortened;
   setText('now-line', nowText);
   setText('next-line', nextText);
+  byId('next-meta').hidden = nextShortened === undefined;
+  if (nextShortened) {
+    setText('next-counts', nextShortened.originalWords + ' words to ' + nextShortened.currentWords);
+  }
   byId('now-block').hidden = ended || nowText === '';
   byId('next-block').hidden = ended || nextText === '';
   const comingCount = ended ? 0 : renderComing(state);
