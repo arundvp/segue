@@ -2,10 +2,34 @@
 
 ## Build time — `nexus codex usage`
 
+### 2026-12-16 capture
+
+Measured from the output of `nexus codex usage` captured on **2026-12-16**.
+The command reported **1 session** and **1,175 calls**, using **13M input
+tokens** and **1.35M output tokens** in total. Account ids, emails and keys
+are omitted here. This capture covers the first 1,175 calls.
+
+| Model shown by the command | Calls | Input | Output | Cache read |
+| --- | ---: | ---: | ---: | ---: |
+| `deepseek-v4p1-flash-1017-ul…` | 295 | 1.49M | 327K | 66M |
+| `gpt-6.2-sol` | 9 | 279K | 3.1K | 2.19M |
+| `glm-5p3` | 6 | 199K | 5.2K | 987K |
+| `glm-5p3-flash` | 15 | 292K | 23.7K | 3.95M |
+| `deepseek-v4p1-flash-1017` | 5 | 210K | 5.1K | 805K |
+| `deepseek-v4p1-flash-1214` | 171 | 3.69M | 161K | 34M |
+| `deepseek-v4p1-flash-1214-ul…` | 670 | 6.87M | 820K | 340M |
+| `nexus/auto` | 4 | 2.1K | 1.7K | 1.23M |
+
+The command also noted that 1 sub-agent was included in the model totals.
+Names ending in `…` are displayed truncated by the command itself.
+
+### 2026-12-17 capture
+
 Measured from the output of `nexus codex usage` captured on **2026-12-17**.
 The command reported **1 session** and **1,713 calls**, using **16M input
 tokens** and **1.98M output tokens** in total. Account ids, emails and keys
-are omitted here.
+are omitted here. The 17 December capture showed no split by model; the
+command reported only `nexus/auto`.
 
 | Model shown by the command | Calls | Input | Output | Cache read |
 | --- | ---: | ---: | ---: | ---: |
