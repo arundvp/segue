@@ -207,4 +207,11 @@ describe('fixed top band and dropped rail markup', () => {
     expect(html).not.toContain('id="next-block"');
     expect(html).not.toContain('id="coming-block"');
   });
+
+  it('keeps Must say and Dropped full while Activity shrinks and scrolls', () => {
+    expect(html).toMatch(/#must-card\s*\{[^}]*flex:\s*0 0 auto/);
+    expect(html).toMatch(/\.dropped-card\s*\{[^}]*flex:\s*0 0 auto/);
+    expect(html).toMatch(/\.activity-card\s*\{[^}]*flex:\s*1 1 0;[^}]*min-height:\s*0/);
+    expect(html).toMatch(/\.activity-card \.activity-list\s*\{[^}]*overflow-y:\s*auto/);
+  });
 });

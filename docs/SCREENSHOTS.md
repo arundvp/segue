@@ -61,3 +61,9 @@ The speaker covers every point; Segue stops listening and replaces the controls 
 ![The speaker starts a session and Chrome blocks the microphone; Segue shows an actionable permission error.](screenshots/10-microphone-blocked.png)
 
 The speaker starts a session and Chrome blocks the microphone; Segue shows an actionable permission error.
+
+## 11-rail-must-say-dropped.png
+
+![At 1920×1020, two must-say points stay fully visible while two optional points are dropped into the rail and Activity takes the remaining space.](screenshots/11-rail-must-say-dropped.png)
+
+At 1920×1020, two must-say points stay fully visible while two optional points are dropped into the rail and Activity takes the remaining space.

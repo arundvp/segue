@@ -150,6 +150,13 @@ const finishScript = [
 
 const microphoneScript = '* ' + words(10, 'microphone');
 
+const railScript = [
+  '* ' + words(10, 'railfirst'),
+  '* ' + words(80, 'railsecond'),
+  words(30, 'railoptionalone'),
+  words(30, 'railoptionaltwo'),
+].join('\n');
+
 const captions = [];
 let recorded = false;
 
@@ -199,6 +206,29 @@ async function emit(page, text) {
 
 async function screenshot(page, file) {
   await page.screenshot({ path: join(outDir, file) });
+}
+
+async function checkRailLayout(page, label) {
+  const layout = await page.evaluate(() => {
+    const rail = document.querySelector('.live-rail');
+    const must = document.getElementById('must-card');
+    const dropped = document.getElementById('dropped-card');
+    const activity = document.getElementById('activity-card');
+    const railRect = rail.getBoundingClientRect();
+    const mustRect = must.getBoundingClientRect();
+    const droppedRect = dropped.getBoundingClientRect();
+    const activityRect = activity.getBoundingClientRect();
+    return {
+      mustFull: must.scrollHeight <= must.clientHeight + 1,
+      droppedFull: dropped.scrollHeight <= dropped.clientHeight + 1,
+      mustInside: mustRect.bottom <= railRect.bottom + 1,
+      droppedInside: droppedRect.bottom <= railRect.bottom + 1,
+      activityInside: activityRect.bottom <= railRect.bottom + 1,
+    };
+  });
+  if (!layout.mustFull || !layout.droppedFull || !layout.mustInside || !layout.droppedInside || !layout.activityInside) {
+    throw new Error(label + ' failed at 1920x1020: ' + JSON.stringify(layout));
+  }
 }
 
 async function main() {
@@ -380,6 +410,21 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('error').textContent.includes('Microphone permission was blocked'));
     await screenshot(page, '10-microphone-blocked.png');
     caption('10-microphone-blocked.png', 'The speaker starts a session and Chrome blocks the microphone; Segue shows an actionable permission error.', false);
+
+    // 11 full Must say and Dropped rail cards at 1920x1020
+    await page.setViewportSize({ width: 1920, height: 1020 });
+    recordedMode = 'none';
+    await startSession(page, base, railScript, 1);
+    await emit(page, words(10, 'railfirst'));
+    await page.waitForFunction(() =>
+      document.querySelectorAll('#dropped-list .dropped-item').length === 2 &&
+      document.querySelectorAll('#must-list .must-item').length === 2, null, { timeout: 12000 });
+    await checkRailLayout(page, 'Live rail layout');
+    await screenshot(page, '11-rail-must-say-dropped.png');
+    caption('11-rail-must-say-dropped.png', 'At 1920×1020, two must-say points stay fully visible while two optional points are dropped into the rail and Activity takes the remaining space.', false);
+    await emit(page, words(80, 'railsecond'));
+    await page.waitForFunction(() => !document.getElementById('finished-actions').hidden);
+    await checkRailLayout(page, 'Finish rail layout');
 
     const markdown = [
       '# Screenshots',

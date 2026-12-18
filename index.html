@@ -135,7 +135,7 @@
       .finish-missed { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--accent); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 18px; line-height: 1.4; }
       .live-rail { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow: hidden; }
       .rail-card { margin-bottom: 0; }
-      #must-card { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+      #must-card { flex: 0 0 auto; overflow: visible; }
       .dropped-card { flex: 0 0 auto; }
       .must-list, .activity-list { display: flex; flex-direction: column; }
       .must-item { display: flex; gap: 10px; padding: 11px 0; border-top: 1px solid var(--border); }
@@ -147,7 +147,7 @@
       .must-body { min-width: 0; }
       .must-text { color: var(--text); font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 15px; line-height: 1.35; }
       .must-label { color: var(--muted); font-size: 12px; margin-top: 3px; }
-      .activity-card { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; }
+      .activity-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
       .activity-card .activity-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-right: 4px; }
       .activity-item { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--secondary); }
       .activity-item:first-child { border-top: 0; padding-top: 0; }
@@ -167,7 +167,7 @@
         .live-rail { max-width: none; overflow: visible; }
         .stage-column { overflow: visible; }
         .reading-viewport { flex: none; height: 520px; }
-        .activity-card { flex: none; }
+        .activity-card { flex: none; min-height: 120px; }
         .activity-card .activity-list { max-height: 320px; }
       }
       @media (max-width: 720px) {
