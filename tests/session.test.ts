@@ -183,8 +183,14 @@ describe('Session', () => {
     session.tick(1);
     session.hear(['alpha']);
     expect(session.state.ledger.paceWpm).toBe(150);
-    session.tick(5);
-    session.hear(['beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa']);
+    for (let index = 0; index < 8; index += 1) {
+      session.tick(0.5);
+      session.hear(['word' + index]);
+    }
+    expect(session.state.ledger.paceWpm).toBe(150);
+    session.tick(0.5);
+    session.hear(['last']);
+    session.tick(0.5);
     expect(session.state.ledger.paceWpm).toBe(120);
   });
   it('measures pace from the first spoken word, ignoring silence before it', () => {

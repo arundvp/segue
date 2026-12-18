@@ -62,8 +62,13 @@ only for the point the tracker is inside when that final sentence arrives.
 
 Pace is measured over a rolling **20-second** window (`PACE_WINDOW_SEC = 20`)
 after at least **10 words** (`MIN_WORDS_FOR_PACE = 10`) and **5 seconds**
-(`MIN_SECONDS_FOR_PACE = 5`). Measured pace is clamped to **60–300 wpm**
-(`MIN_PACE = 60`, `MAX_PACE = 300`).
+(`MIN_SECONDS_FOR_PACE = 5`). It is words heard divided by speaking time:
+gaps longer than **2 seconds** between consecutive heard words count as
+**2 seconds** (`MAX_PACE_GAP_SEC = 2`), and silence after the last word does
+not reduce the pace. Measured pace is clamped to **60–300 wpm**
+(`MIN_PACE = 60`, `MAX_PACE = 300`) and is used for projections, the must-say
+guard, catch-up and restoration; time left remains real clock time. After
+**3 seconds** without words, the top-bar pill reads `Listening · paused`.
 
 ## The must-say guard
 

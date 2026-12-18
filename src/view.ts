@@ -51,6 +51,7 @@ export interface SessionState {
   events: string[];
   originals: Map<string, string>;
   nextShortened?: { originalWords: number; currentWords: number };
+  paused: boolean;
 }
 
 export const FROZEN_COUNT = 2;
@@ -121,6 +122,7 @@ export interface SessionStateParts {
   keptReason: string;
   caughtUpMs: number | null;
   originals: Map<string, string>;
+  lastHeardSec?: number | null;
 }
 
 export function sessionStateFor(parts: SessionStateParts): SessionState {
@@ -156,6 +158,9 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
       text: parts.originals.get(point.id) ?? point.text,
       dropReason: point.dropReason ?? 'time',
     }));
+  const paused = parts.lastHeardSec !== undefined &&
+    parts.lastHeardSec !== null &&
+    parts.ledger.elapsedSec - parts.lastHeardSec >= 3;
   return {
     ledger: parts.ledger,
     frozen: frozenTexts(order, parts.ledger),
@@ -170,6 +175,7 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
     events: parts.events,
     originals: parts.originals,
     nextShortened,
+    paused,
     model: parts.model,
     rewriteMs: parts.rewriteMs,
     rewriting: parts.rewriting,

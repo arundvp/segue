@@ -14,6 +14,7 @@ function stateWith(overrides: Partial<SessionState> = {}): SessionState {
     planned: [],
     readingLines: [],
     droppedLines: [],
+    paused: false,
     chips: [],
     model: '',
     rewriteMs: 0,
@@ -54,6 +55,8 @@ describe('setup and clock wording', () => {
     expect(listeningPill(state, 'restarting (session ended)', false)).toBe('Reconnecting microphone · 112 words a minute');
     expect(listeningPill(state, 'mic error: not-allowed', false)).toBe('Microphone error · 112 words a minute');
     expect(listeningPill(state, '', true)).toBe('Finished');
+    expect(listeningPill({ ...state, paused: true }, '', false)).toBe('Listening · paused');
+    expect(listeningPill({ ...state, paused: true }, 'waiting', false)).toBe('Listening · waiting for you');
   });
 
   it('shows the red banner only for blocked microphones or 30 seconds with no audio at all', () => {

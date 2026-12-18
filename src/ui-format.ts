@@ -133,6 +133,7 @@ export function listeningPill(state: SessionState, micStatus: string, finished: 
   let label = 'Listening';
   if (micStatus.includes('error')) label = 'Microphone error';
   else if (micStatus.startsWith('restarting')) label = 'Reconnecting microphone';
+  if (label === 'Listening' && state.paused) return 'Listening · paused';
   return label + ' · ' + Math.round(state.ledger.paceWpm) + ' words a minute';
 }
 
