@@ -237,7 +237,7 @@ export function mountLive(onStop: () => void): LiveController {
         ? await startWhisper({ onWords, onError })
         : config.speechSource === 'local'
           ? await startStream({ onWords, onError })
-          : startMic({ onWords, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-IN');
+          : startMic({ onWords, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-US');
       if (session !== active || finished) {
         source.stop();
         return;
