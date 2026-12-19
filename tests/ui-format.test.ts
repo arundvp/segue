@@ -15,6 +15,7 @@ function stateWith(overrides: Partial<SessionState> = {}): SessionState {
     readingLines: [],
     droppedLines: [],
     paused: false,
+    ended: false,
     chips: [],
     model: '',
     rewriteMs: 0,

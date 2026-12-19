@@ -1,10 +1,10 @@
 import { advanceClock, countWords, cutTarget as cutLedgerTarget, pendingPoints, setFrozenLines, setState, wordBudget } from './ledger.ts';
-import { alignWord, buildScript, isCommon, normalize } from './aligner.ts';
+import { alignWord, buildScript, fuzzyMatch, isCommon, normalize, reanchorAlign } from './aligner.ts';
 import { requestCatchUpCandidate, shouldRewrite } from './planner.ts';
 import type { CatchUpCandidate, CatchUpPoint } from './verifier.ts';
 import { Coverage } from './coverage.ts';
 import { canonicalizeWords } from './numbers.ts';
-import { applyCatchUpToLedger, CATCH_UP_TIMEOUT_MS, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, matchingPoints, rewindAlign, runCatchUpWithTimeout, type CatchUpRequestInput } from './catchup.ts';
+import { applyCatchUpToLedger, CATCH_UP_TIMEOUT_MS, catchUpAppliedEvent, catchUpRequest, currentFrozenIds, matchingPoints, runCatchUpWithTimeout, type CatchUpRequestInput } from './catchup.ts';
 import { runBridge } from './session-bridge.ts';
 import { SessionBase } from './session-base.ts';
 export type { SessionDeps } from './session-base.ts';
@@ -14,7 +14,6 @@ const BRIDGE_DELAY_MS = 1500;
 const BRIDGE_COOLDOWN_MS = 10000;
 const BRIDGE_RETURN_WORDS = 3;
 const BRIDGE_MIN_TANGENT_WORDS = 6;
-const BRIDGE_REPLACEMENT_WORDS = 12;
 const MAX_BRIDGE_WORDS = 60;
 const COOLDOWN_MS = 10000;
 export class Session extends SessionBase {
@@ -43,10 +42,19 @@ export class Session extends SessionBase {
       this.pushSentenceWord(raw);
     }
     for (const word of canonical) {
+      if (this.consumeBridgeWord(word)) continue;
       const stateBefore = this.ledger.state;
       const positionBefore = this.align.position;
-      const currentId = this.script[positionBefore]?.pointId ?? this.script[positionBefore - 1]?.pointId;
-      const heard = alignWord(this.align, word, this.script);
+      const displayedId = this.nextPendingPointId();
+      const currentId = stateBefore === 'OFF_SCRIPT'
+        ? displayedId
+        : this.script[positionBefore]?.pointId ?? this.script[positionBefore - 1]?.pointId;
+      const heard = alignWord(
+        this.align,
+        word,
+        this.script,
+        stateBefore === 'OFF_SCRIPT' && displayedId ? { stayInPoint: displayedId } : undefined,
+      );
       this.align = heard.state;
       if (stateBefore !== 'OFF_SCRIPT') {
         if (heard.state.unmatched > 0) {
@@ -57,16 +65,31 @@ export class Session extends SessionBase {
       }
       const confirmed = this.confirmedTargetFromAlignment(positionBefore);
       if (confirmed) this.confirmedTarget = confirmed;
-      this.coverage.observe(currentId, word);
+      if (stateBefore === 'OFF_SCRIPT') {
+        if (heard.state.position > positionBefore) {
+          for (const index of heard.state.matched) {
+            const entry = this.script[index];
+            if (index < heard.state.position && entry?.pointId === currentId) {
+              this.coverage.observe(currentId, entry.word);
+            }
+          }
+        }
+      } else {
+        this.coverage.observe(currentId, word);
+      }
       let event = heard.event;
       if (heard.event === 'SKIPPED') {
-        const targetId = this.script[this.align.position - 1]?.pointId;
-        const passed = this.pendingSkipped(heard.skipped, currentId, targetId, positionBefore);
-        if (passed.length > 0) {
-          this.recordSkipped(passed);
-          this.followSpeaker(passed);
+        if (stateBefore === 'OFF_SCRIPT') {
+          event = 'OFF_SCRIPT';
         } else {
-          event = 'ON_SCRIPT';
+          const targetId = this.script[this.align.position - 1]?.pointId;
+          const passed = this.pendingSkipped(heard.skipped, currentId, targetId, positionBefore);
+          if (passed.length > 0) {
+            this.recordSkipped(passed);
+            this.followSpeaker(passed);
+          } else {
+            event = 'ON_SCRIPT';
+          }
         }
       }
       if (event !== 'ON_SCRIPT') {
@@ -81,8 +104,6 @@ export class Session extends SessionBase {
           this.offScriptWords = [];
           this.missWords = [];
           this.offScriptWordTotal = 0;
-          this.bridgesRequestedThisDrift = 0;
-          this.bridgeWrittenWordTotal = 0;
           this.lastFinalized = null;
           this.replannedOff = false;
           this.bridgeEndLogged = false;
@@ -92,8 +113,6 @@ export class Session extends SessionBase {
           this.replannedOff = false;
           this.bridgeEndLogged = false;
           this.offScriptWordTotal = 0;
-          this.bridgesRequestedThisDrift = 0;
-          this.bridgeWrittenWordTotal = 0;
           this.offScriptFinalized = [];
           const last = this.lastFinalized;
           if (last) {
@@ -156,8 +175,10 @@ export class Session extends SessionBase {
     const pointId = this.trackerPointId();
     for (const part of parts) {
       this.transcript = [...this.transcript, part];
-      for (const word of canonicalizeWords(part.split(/\s+/).filter(Boolean))) {
-        this.coverage.observe(pointId, word);
+      if (this.ledger.state !== 'OFF_SCRIPT') {
+        for (const word of canonicalizeWords(part.split(/\s+/).filter(Boolean))) {
+          this.coverage.observe(pointId, word);
+        }
       }
     }
     this.markCompleted();
@@ -235,7 +256,7 @@ export class Session extends SessionBase {
     budget?: number,
   ): { shortened: number; lines: Array<{ id: string; text: string }>; dropped: string[] } {
     const oldScript = this.script;
-    const oldPosition = this.align.position;
+    const oldAlign = this.align;
     this.reconcilePlan();
     const frozenIds = currentFrozenIds(this.ledger, this.order);
     const nextId = frozenIds[1];
@@ -268,7 +289,7 @@ export class Session extends SessionBase {
     this.script = buildScript(matching);
     this.coverage = new Coverage(buildScript(this.ledger.points, true));
     this.coverage.restore(snapshot);
-    this.align = rewindAlign(this.script, oldScript, oldPosition);
+    this.align = reanchorAlign(this.script, oldScript, oldAlign, this.nextPendingPointId());
     this.baseline = this.ledger;
     return { shortened: result.shortened.length, lines: result.lines, dropped: result.dropped };
   }
@@ -307,28 +328,22 @@ export class Session extends SessionBase {
       }
       return;
     }
-    if (this.bridgesRequestedThisDrift >= 2) return;
-    if (this.bridgeText !== '') {
-      if (this.offScriptWordTotal - this.bridgeWrittenWordTotal < BRIDGE_REPLACEMENT_WORDS) return;
-    } else {
-      if (this.tangentWordCount() < BRIDGE_MIN_TANGENT_WORDS) return;
-      const delay = this.deps.bridgeDelayMs ?? this.deps.offScriptDelayMs ?? BRIDGE_DELAY_MS;
-      const waitedMs = now - this.offSince;
-      const waitedElapsedMs = (this.ledger.elapsedSec - this.offSinceElapsedSec) * 1000;
-      if (Math.max(waitedMs, waitedElapsedMs) < delay) return;
-      const cooldown = this.deps.bridgeCooldownMs ?? BRIDGE_COOLDOWN_MS;
-      const sinceMs = now - this.lastBridgeAt;
-      const sinceElapsedMs = (this.ledger.elapsedSec - this.lastBridgeElapsedSec) * 1000;
-      if (Math.max(sinceMs, sinceElapsedMs) < cooldown) return;
-    }
+    if (this.bridgeText !== '') return;
+    if (this.tangentWordCount() < BRIDGE_MIN_TANGENT_WORDS) return;
+    const delay = this.deps.bridgeDelayMs ?? this.deps.offScriptDelayMs ?? BRIDGE_DELAY_MS;
+    const waitedMs = now - this.offSince;
+    const waitedElapsedMs = (this.ledger.elapsedSec - this.offSinceElapsedSec) * 1000;
+    if (Math.max(waitedMs, waitedElapsedMs) < delay) return;
+    const cooldown = this.deps.bridgeCooldownMs ?? BRIDGE_COOLDOWN_MS;
+    const sinceMs = now - this.lastBridgeAt;
+    const sinceElapsedMs = (this.ledger.elapsedSec - this.lastBridgeElapsedSec) * 1000;
+    if (Math.max(sinceMs, sinceElapsedMs) < cooldown) return;
     const nextId = this.nextPendingPointId();
     if (!nextId) return;
     const next = this.ledger.points.find((point) => point.id === nextId);
     if (!next || countWords(next.text) < 5) return;
     this.lastBridgeAt = now;
     this.lastBridgeElapsedSec = this.ledger.elapsedSec;
-    this.bridgesRequestedThisDrift += 1;
-    this.bridgeWrittenWordTotal = this.offScriptWordTotal;
     void this.requestBridge(nextId);
   }
 
@@ -369,6 +384,22 @@ export class Session extends SessionBase {
     const returned = this.bridgeTargetId !== undefined &&
       this.matchedWordsInPoint(this.bridgeTargetId) - this.bridgeMatchedBase >= BRIDGE_RETURN_WORDS;
     if (returned) this.clearBridgeCard();
+  }
+
+  private consumeBridgeWord(word: string): boolean {
+    if (this.bridgeText === '' || this.bridgeWords.length === 0) return false;
+    const heard = normalize(word);
+    if (!heard) return false;
+    const expected = this.bridgeWords[this.bridgeReadIndex];
+    if (expected && (heard === expected || fuzzyMatch(heard, expected))) {
+      this.bridgeReadIndex += 1;
+      return true;
+    }
+    if (this.bridgeReadIndex > 0 && (heard === this.bridgeWords[0] || fuzzyMatch(heard, this.bridgeWords[0]))) {
+      this.bridgeReadIndex = 1;
+      return true;
+    }
+    return false;
   }
 
   private cancelBridgeRequest(): void {
@@ -423,6 +454,8 @@ export class Session extends SessionBase {
       return;
     }
     this.bridgeText = result.bridgeText;
+    this.bridgeWords = result.bridgeText.split(/\s+/).map(normalize).filter(Boolean);
+    this.bridgeReadIndex = 0;
     this.bridgeTargetId = result.nextPointId;
     this.bridgeMatchedBase = this.matchedWordsInPoint(result.nextPointId);
     const shownAt = this.nowMs();

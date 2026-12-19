@@ -40,6 +40,10 @@ export interface AlignOutcome {
   missed: string[];
 }
 
+export interface AlignOptions {
+  stayInPoint?: string;
+}
+
 export function initialAlignState(): AlignState {
   return { position: 0, unmatched: 0, recent: [], matched: [] };
 }
@@ -106,10 +110,62 @@ export function fuzzyMatch(heard: string, scriptWord: string): boolean {
   return shorter.length >= 3 && longer.startsWith(shorter) && longer.length - shorter.length <= 8;
 }
 
+function scriptKeys(script: ScriptWord[]): Array<{ pointId: string; occurrence: number }> {
+  const counts = new Map<string, number>();
+  return script.map((entry) => {
+    const occurrence = counts.get(entry.pointId) ?? 0;
+    counts.set(entry.pointId, occurrence + 1);
+    return { pointId: entry.pointId, occurrence };
+  });
+}
+
+export function reanchorAlign(
+  next: ScriptWord[],
+  previous: ScriptWord[],
+  state: AlignState,
+  currentPointId?: string,
+): AlignState {
+  if (next.length === 0) return initialAlignState();
+  const previousKeys = scriptKeys(previous);
+  const nextKeys = scriptKeys(next);
+  const nextIndex = new Map<string, number>();
+  nextKeys.forEach((key, index) => nextIndex.set(key.pointId + ':' + key.occurrence, index));
+  const mapIndex = (index: number): number | undefined => {
+    const key = previousKeys[index];
+    if (!key) return undefined;
+    return nextIndex.get(key.pointId + ':' + key.occurrence);
+  };
+  const anchorId = currentPointId ?? previous[state.position]?.pointId ?? previous[state.position - 1]?.pointId;
+  let anchorStart = next.findIndex((entry) => entry.pointId === anchorId);
+  if (anchorStart < 0) anchorStart = 0;
+  let anchorLength = 0;
+  for (let index = anchorStart; index < next.length && next[index].pointId === anchorId; index += 1) {
+    anchorLength += 1;
+  }
+  const previousStart = previous.findIndex((entry) => entry.pointId === anchorId);
+  let previousLength = 0;
+  if (previousStart >= 0) {
+    for (let index = previousStart; index < previous.length && previous[index].pointId === anchorId; index += 1) {
+      previousLength += 1;
+    }
+  }
+  const offset = previousStart >= 0 && state.position >= previousStart
+    ? Math.max(0, Math.min(previousLength, state.position - previousStart))
+    : 0;
+  const position = anchorStart + Math.min(anchorLength, offset);
+  const recent = state.recent.map((index) => (index === null ? null : mapIndex(index) ?? null));
+  const matched = state.matched
+    .map(mapIndex)
+    .filter((index): index is number => index !== undefined)
+    .sort((a, b) => a - b);
+  return { position, unmatched: state.unmatched, recent, matched };
+}
+
 export function alignWord(
   state: AlignState,
   incoming: string,
   script: ScriptWord[],
+  options: AlignOptions = {},
 ): AlignOutcome {
   const word = normalize(incoming);
   if (!word) {
@@ -122,20 +178,32 @@ export function alignWord(
     };
   }
   const common = isCommon(word);
+  const wasOff = state.unmatched >= UNMATCHED_LIMIT;
   const offEvent = (unmatched: number): AlignEvent => (unmatched >= UNMATCHED_LIMIT ? 'OFF_SCRIPT' : 'ON_SCRIPT');
 
-  const windowEnd = Math.min(script.length, state.position + WINDOW);
-  const here = script[state.position]?.pointId;
+  let searchStart = state.position;
+  let windowEnd = Math.min(script.length, state.position + WINDOW);
+  let here = script[state.position]?.pointId;
+  if (options.stayInPoint) {
+    const first = script.findIndex((entry) => entry.pointId === options.stayInPoint);
+    if (first >= 0) {
+      let end = first;
+      while (end < script.length && script[end].pointId === options.stayInPoint) end += 1;
+      if (searchStart < first || searchStart >= end) searchStart = first;
+      windowEnd = Math.min(end, searchStart + WINDOW);
+      here = options.stayInPoint;
+    }
+  }
   const allowed = (i: number): boolean => !STOPWORDS.has(word) || script[i].pointId === here;
   let found = -1;
-  for (let i = state.position; i < windowEnd; i += 1) {
+  for (let i = searchStart; i < windowEnd; i += 1) {
     if (allowed(i) && normalize(script[i].word) === word) {
       found = i;
       break;
     }
   }
   if (found === -1) {
-    for (let i = state.position; i < windowEnd; i += 1) {
+    for (let i = searchStart; i < windowEnd; i += 1) {
       if (allowed(i) && fuzzyMatch(word, script[i].word)) {
         found = i;
         break;
@@ -147,9 +215,9 @@ export function alignWord(
     const unmatched = common ? state.unmatched : state.unmatched + 1;
     const recent = [...state.recent, null].slice(-CONFIRMATION_WINDOW);
     return {
-      state: { position: state.position, unmatched, recent, matched: state.matched },
+      state: { position: searchStart, unmatched, recent, matched: state.matched },
       event: offEvent(unmatched),
-      position: state.position,
+      position: searchStart,
       skipped: [],
       missed: [],
     };
@@ -162,35 +230,46 @@ export function alignWord(
   const hasContent = lastTwo.some((index) => !isCommon(script[index].word));
   const inOrder = lastTwo.length === CONFIRMATIONS && lastTwo[1] === lastTwo[0] + 1 && hasContent;
   if (!inOrder) {
-    const unmatched = common ? state.unmatched : 0;
+    const unmatched = wasOff ? state.unmatched : (common ? state.unmatched : 0);
     return {
-      state: { position: state.position, unmatched, recent, matched },
+      state: { position: searchStart, unmatched, recent, matched },
       event: offEvent(unmatched),
-      position: state.position,
+      position: searchStart,
       skipped: [],
       missed: [],
     };
   }
 
   const last = hits[hits.length - 1];
+  const there = script[last].pointId;
+  const crossesPoint = here !== undefined && there !== here;
+  if (crossesPoint && !lastTwo.every((index) => !isCommon(script[index].word))) {
+    const unmatched = wasOff ? state.unmatched : (common ? state.unmatched : 0);
+    return {
+      state: { position: searchStart, unmatched, recent: [], matched: state.matched },
+      event: offEvent(unmatched),
+      position: searchStart,
+      skipped: [],
+      missed: [],
+    };
+  }
   const position = last + 1;
   const matchedSet = new Set(matched);
   const missed: string[] = [];
-  for (let i = state.position; i < position - 1; i += 1) {
+  for (let i = searchStart; i < position - 1; i += 1) {
     if (!matchedSet.has(i)) {
       missed.push(script[i].word);
     }
   }
 
-  const there = script[last].pointId;
   const next: AlignState = { position, unmatched: 0, recent: [last], matched };
 
-  if (here !== undefined && there !== here) {
+  if (crossesPoint) {
     const confirmedLater = lastTwo.some(
       (index) => script[index].pointId === there && !isCommon(script[index].word),
     );
     const skipped: string[] = [];
-    for (let i = state.position; i < last; i += 1) {
+    for (let i = searchStart; i < last; i += 1) {
       const id = script[i].pointId;
       if (id !== there && !skipped.includes(id)) {
         skipped.push(id);

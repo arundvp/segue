@@ -2,11 +2,11 @@ import {
   countWords, createLedger, markDropped, markSpoken, pendingPoints, restorePoint, setFrozenLines, setPace,
   type Ledger, type PointInput,
 } from './ledger.ts';
-import { buildScript, initialAlignState, isCommon, type AlignState, type ScriptWord } from './aligner.ts';
+import { buildScript, initialAlignState, isCommon, reanchorAlign, type AlignState, type ScriptWord } from './aligner.ts';
 import { schedule, type BridgeOutcome } from './planner.ts';
 import type { Schedule } from './verifier.ts';
 import { Coverage } from './coverage.ts';
-import { catchUpScope, matchingPoints, pendingOrderIds, rewindAlign, type CatchUpFn } from './catchup.ts';
+import { catchUpScope, matchingPoints, pendingOrderIds, type CatchUpFn } from './catchup.ts';
 import { PaceTracker } from './pace.ts';
 import { runMustSayGuard } from './must-say-guard.ts';
 import { frozenTexts, sessionStateFor, type SessionState } from './view.ts';
@@ -55,6 +55,8 @@ export class SessionBase {
   protected originals = new Map<string, string>();
   protected shortened = new Set<string>();
   protected bridgeText = '';
+  protected bridgeWords: string[] = [];
+  protected bridgeReadIndex = 0;
   protected model = '';
   protected rewriteMs = 0;
   protected rewriting = false;
@@ -73,8 +75,6 @@ export class SessionBase {
   protected bridgeBusy = false;
   protected bridgeToken = 0;
   protected bridgeEndLogged = false;
-  protected bridgesRequestedThisDrift = 0;
-  protected bridgeWrittenWordTotal = 0;
   protected lastCatchUpAt = Number.NEGATIVE_INFINITY;
   protected lastCatchUpBudget: number | null = null;
   protected paceMeasured = false;
@@ -138,6 +138,7 @@ export class SessionBase {
       frozen: this.frozen,
       confirmedTargetId: this.confirmedTarget,
       silenceSec,
+      offScript: this.ledger.state === 'OFF_SCRIPT',
     });
     this.confirmedTarget = undefined;
     this.ledger = result.ledger;
@@ -191,6 +192,8 @@ export class SessionBase {
 
   protected clearBridgeCard(): void {
     this.bridgeText = '';
+    this.bridgeWords = [];
+    this.bridgeReadIndex = 0;
     this.bridgeTargetId = undefined;
     this.bridgeMatchedBase = 0;
   }
@@ -240,6 +243,8 @@ export class SessionBase {
 
   protected restoreDroppedPoints(): void {
     if (this.catchUpBusy) return;
+    const oldScript = this.script;
+    const oldAlign = this.align;
     const activeId = this.order[0] ?? pendingPoints(this.ledger)[0]?.id;
     const projection = projectionFor(this.ledger, activeId);
     if (projection.restoreIds.length === 0) return;
@@ -276,9 +281,7 @@ export class SessionBase {
     this.script = buildScript(matching);
     this.coverage = new Coverage(buildScript(this.ledger.points, true));
     this.coverage.restore(snapshot);
-    if (this.align.position > this.script.length) {
-      this.align = { ...this.align, position: this.script.length };
-    }
+    this.align = reanchorAlign(this.script, oldScript, oldAlign, this.nextPendingPointId());
     this.baseline = this.ledger;
   }
 
@@ -314,7 +317,7 @@ export class SessionBase {
     });
     if (result.drops.length === 0) return;
     const oldScript = this.script;
-    const oldPosition = this.align.position;
+    const oldAlign = this.align;
     this.ledger = setFrozenLines(result.ledger, result.frozen);
     this.order = result.order;
     this.frozen = result.frozen;
@@ -322,7 +325,7 @@ export class SessionBase {
     if (result.drops.length > 0) this.guardDropped = true;
     for (const drop of result.drops) this.addEvent('dropped ' + drop.id + ' to protect ' + drop.protect);
     this.script = buildScript(matchingPoints(this.ledger, this.originals));
-    this.align = rewindAlign(this.script, oldScript, oldPosition);
+    this.align = reanchorAlign(this.script, oldScript, oldAlign, this.nextPendingPointId());
     this.baseline = this.ledger;
   }
 
@@ -366,7 +369,7 @@ export class SessionBase {
       return;
     }
     const oldScript = this.script;
-    const oldPosition = this.align.position;
+    const oldAlign = this.align;
     const snapshot = this.coverage.snapshot();
     for (const id of schedule.drops) {
       this.ledger = markDropped(this.ledger, id, 'time');
@@ -380,7 +383,7 @@ export class SessionBase {
       this.script = buildScript(matching);
       this.coverage = new Coverage(buildScript(this.ledger.points, true));
       this.coverage.restore(snapshot);
-      this.align = rewindAlign(this.script, oldScript, oldPosition);
+      this.align = reanchorAlign(this.script, oldScript, oldAlign, this.nextPendingPointId());
     }
     this.baseline = this.ledger;
   }

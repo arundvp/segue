@@ -52,6 +52,7 @@ export interface SessionState {
   originals: Map<string, string>;
   nextShortened?: { originalWords: number; currentWords: number };
   paused: boolean;
+  ended: boolean;
 }
 
 export const FROZEN_COUNT = 2;
@@ -161,6 +162,10 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
   const paused = parts.lastHeardSec !== undefined &&
     parts.lastHeardSec !== null &&
     parts.ledger.elapsedSec - parts.lastHeardSec >= 3;
+  const ended = parts.ledger.points.length > 0 && (
+    parts.ledger.elapsedSec >= parts.ledger.targetSec ||
+    parts.ledger.points.every((point) => point.status !== 'pending')
+  );
   return {
     ledger: parts.ledger,
     frozen: frozenTexts(order, parts.ledger),
@@ -176,6 +181,7 @@ export function sessionStateFor(parts: SessionStateParts): SessionState {
     originals: parts.originals,
     nextShortened,
     paused,
+    ended,
     model: parts.model,
     rewriteMs: parts.rewriteMs,
     rewriting: parts.rewriting,

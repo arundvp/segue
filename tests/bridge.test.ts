@@ -197,10 +197,11 @@ describe('Session bridge', () => {
     expect(session.state.bridge).toBe(shown);
   });
 
-  it('replaces a bridge only after 12 new off-script words and at most twice per drift', async () => {
+  it('keeps one bridge for one drift and allows another only after returning to the script', async () => {
     let calls = 0;
     const session = new Session(bridgePoints, 60, {
       ...quick,
+      bridgeCooldownMs: 0,
       bridgeFn: async () => {
         calls += 1;
         return {
@@ -222,13 +223,21 @@ describe('Session bridge', () => {
     expect(session.state.bridge).toBe(first);
     session.hear(['zz11']);
     await flush();
-    expect(calls).toBe(2);
-    const second = session.state.bridge;
-    expect(second).not.toBe(first);
+    expect(calls).toBe(1);
+    expect(session.state.bridge).toBe(first);
     session.hear(Array.from({ length: 12 }, (_, index) => 'yy' + index));
     await flush();
+    expect(calls).toBe(1);
+    expect(session.state.bridge).toBe(first);
+
+    session.hear(['gamma', 'delta', 'epsilon']);
+    await flush();
+    expect(session.state.ledger.state).toBe('ON_SCRIPT');
+    expect(session.state.bridge).toBe('');
+    session.hear(tangent);
+    await flush();
     expect(calls).toBe(2);
-    expect(session.state.bridge).toBe(second);
+    expect(session.state.bridge).not.toBe(first);
   });
 
   it('discards a bridge that arrives after the speaker has come back', async () => {

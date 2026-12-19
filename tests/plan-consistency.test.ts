@@ -219,7 +219,7 @@ describe('plan consistency after guard drops and restores', () => {
     };
     const before = {
       ledger: withDropped,
-      frozen: [], planned: [], readingLines: [], droppedLines: [], paused: false, chips: [], model: '', rewriteMs: 0, rewriting: false, error: '',
+      frozen: [], planned: [], readingLines: [], droppedLines: [], paused: false, ended: false, chips: [], model: '', rewriteMs: 0, rewriting: false, error: '',
       keptReason: '', caughtUpMs: null, bridge: '', partial: '', transcript: [], missed: [],
       events: [], originals: new Map<string, string>(),
     };

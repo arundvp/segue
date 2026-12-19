@@ -9,6 +9,7 @@ export interface CompletionInput {
   frozen: string[];
   confirmedTargetId?: string;
   silenceSec?: number;
+  offScript?: boolean;
 }
 
 export interface CompletionResult {
@@ -30,7 +31,6 @@ export function completeSession(input: CompletionInput): CompletionResult {
     ledger = markCredited(ledger, point.id);
     events.push('point said ' + point.id + ': ' + point.text);
   }
-
   const pendingBefore = ledger.points.filter((point) => point.status === 'pending');
   const baseOrder = order.length ? order : pendingBefore.map((point) => point.id);
   const sequence = baseOrder.filter((id) =>
@@ -48,8 +48,10 @@ export function completeSession(input: CompletionInput): CompletionResult {
         })
       : undefined;
     const lastWords = input.coverage.lastThreeHeard(point.id);
-    const nextPointConfirmed = input.confirmedTargetId !== undefined && nextId === input.confirmedTargetId;
-    const silentAndCredited = point.credited && (input.silenceSec ?? 0) >= 1.5;
+    const nextPointConfirmed = !input.offScript &&
+      input.confirmedTargetId !== undefined &&
+      nextId === input.confirmedTargetId;
+    const silentAndCredited = !input.offScript && point.credited && (input.silenceSec ?? 0) >= 1.5;
     if (lastWords || nextPointConfirmed || silentAndCredited) {
       ledger = markFinished(ledger, point.id);
       finishedAny = true;
