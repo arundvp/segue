@@ -190,6 +190,13 @@ export class SessionBase {
     return this.align.matched.filter((index) => this.script[index]?.pointId === id).length;
   }
 
+  protected remainingWordsInPoint(id: string): number {
+    const point = this.ledger.points.find((candidate) => candidate.id === id);
+    if (!point || point.credited) return 0;
+    const total = countWords(point.text);
+    return Math.max(0, total - this.coverage.coveredCount(id));
+  }
+
   protected clearBridgeCard(): void {
     this.bridgeText = '';
     this.bridgeWords = [];
@@ -314,6 +321,7 @@ export class SessionBase {
     const result = runMustSayGuard({
       ledger: this.ledger, order: this.order, frozen: this.frozen,
       started: (id) => this.pointStarted(id), keep: (id) => this.isRestoreProtected(id),
+      remainingWords: (id) => this.remainingWordsInPoint(id),
     });
     if (result.drops.length === 0) return;
     const oldScript = this.script;

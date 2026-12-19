@@ -28,9 +28,10 @@ function activePointId(ledger: Ledger, orderOrActive?: string[] | string): strin
 function hasPassed(ledger: Ledger, point: Point, activeId: string | undefined): boolean {
   const index = ledger.points.findIndex((candidate) => candidate.id === point.id);
   if (index < 0) return true;
-  if (!activeId) return true;
-  const activeIndex = ledger.points.findIndex((candidate) => candidate.id === activeId);
-  if (activeIndex >= 0 && index < activeIndex) return true;
+  if (activeId) {
+    const activeIndex = ledger.points.findIndex((candidate) => candidate.id === activeId);
+    if (activeIndex >= 0 && index < activeIndex) return true;
+  }
   return ledger.points.some((candidate, candidateIndex) =>
     candidateIndex > index && (candidate.status === 'said' || candidate.credited),
   );

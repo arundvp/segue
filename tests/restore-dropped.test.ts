@@ -94,4 +94,28 @@ describe('restoring dropped points', () => {
     const after = internal.schedulePlan();
     expect(after.drops).toContain('p5');
   });
+
+  it('restores a dropped line that fits when no points remain pending', () => {
+    const points: PointInput[] = [
+      { id: 'p1', text: 'alpha beta', must: true },
+      { id: 'p2', text: words('line', 28), must: false },
+    ];
+    const session = new Session(points, 60, { now: () => 0, log: () => {} });
+    const ledger = createLedger(points, 60);
+    const internal = session as unknown as { ledger: Ledger; order: string[]; frozen: string[] };
+    internal.ledger = {
+      ...ledger,
+      elapsedSec: 40,
+      paceWpm: 120,
+      points: ledger.points.map((point, index) => index === 0
+        ? { ...point, status: 'said' as const, credited: true, finished: true }
+        : { ...point, status: 'dropped' as const, dropReason: 'must-say' as const }),
+    };
+    internal.order = [];
+    internal.frozen = [];
+    session.tick(0);
+    expect(session.state.ledger.points[1].status).toBe('pending');
+    expect(session.state.frozen[0]).toBe(points[1].text);
+    expect(session.state.ended).toBe(false);
+  });
 });

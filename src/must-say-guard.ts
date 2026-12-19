@@ -20,14 +20,20 @@ export function runMustSayGuard(input: {
   frozen: string[];
   started: (id: string) => boolean;
   keep?: (id: string) => boolean;
+  remainingWords?: (id: string) => number;
 }): MustSayGuardResult {
   const { ledger } = input;
   const pending = pendingPoints(ledger);
   const must = pending.filter((point) => point.must);
   if (must.length === 0) return { ledger, order: input.order, frozen: input.frozen, drops: [] };
+  const remainingWords = (id: string): number => {
+    if (input.remainingWords) return Math.max(0, input.remainingWords(id));
+    const point = ledger.points.find((candidate) => candidate.id === id);
+    return point ? countWords(point.text) : 0;
+  };
   const timeLeft = Math.max(0, ledger.targetSec - ledger.elapsedSec);
   const capacity = (ledger.paceWpm * timeLeft) / 60;
-  const reserved = must.reduce((total, point) => total + countWords(point.text), 0) * 1.1;
+  const reserved = must.reduce((total, point) => total + remainingWords(point.id), 0) * 1.1;
   let leftover = capacity - reserved;
   const frozenIds = currentFrozenIds(ledger, input.order);
   const firstFrozen = frozenIds[0];
@@ -36,7 +42,7 @@ export function runMustSayGuard(input: {
   const drops: MustSayDrop[] = [];
   for (const point of pending) {
     if (point.must) continue;
-    const words = countWords(point.text);
+    const words = remainingWords(point.id);
     if (input.keep?.(point.id)) {
       leftover -= words;
       continue;
@@ -51,9 +57,10 @@ export function runMustSayGuard(input: {
     }
     dropIds.add(point.id);
     const pointIndex = indexById.get(point.id) ?? -1;
-    const after = must.find((candidate) => (indexById.get(candidate.id) ?? -1) > pointIndex);
-    const before = [...must].reverse().find((candidate) => (indexById.get(candidate.id) ?? -1) < pointIndex);
-    const protect = after ?? before ?? must[0];
+    const mustNeedingTime = must.filter((candidate) => remainingWords(candidate.id) > 0);
+    const after = mustNeedingTime.find((candidate) => (indexById.get(candidate.id) ?? -1) > pointIndex);
+    const before = [...mustNeedingTime].reverse().find((candidate) => (indexById.get(candidate.id) ?? -1) < pointIndex);
+    const protect = after ?? before;
     drops.push({ id: point.id, protect: protect ? protect.id : 'the clock' });
   }
   if (dropIds.size === 0) {

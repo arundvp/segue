@@ -28,7 +28,7 @@ const failCatchUp = async (): Promise<CatchUpReply> => ({
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function run(id: string, variant: string) {
+async function run(id: string, variant: string, stopOnCatchUp = true) {
   const talk = fixture(id);
   const session = new Session(talk.points, talk.targetSec, {
     offScriptDelayMs: 0,
@@ -45,7 +45,7 @@ async function run(id: string, variant: string) {
     session.hear([word]);
     session.tick(60 / wpm);
     let triggered = false;
-    if (session.catchUpCount > caughtUp) {
+    if (stopOnCatchUp && session.catchUpCount > caughtUp) {
       caughtUp = session.catchUpCount;
       triggered = true;
       await flush();
@@ -75,7 +75,7 @@ describe('full session over every fixture and variant', () => {
   }
 
   it('tangent asks for a bridge and shows it', async () => {
-    const { session } = await run('talk-1', 'tangent');
+    const { session } = await run('talk-1', 'tangent', false);
     session.addFinalSentence('We once tried a completely different tool for this and it went badly.');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.state.bridge).toContain('detour');
@@ -83,7 +83,7 @@ describe('full session over every fixture and variant', () => {
   });
 
   it('skip lists the passed must-say point by its text and nothing else', async () => {
-    const { session, talk } = await run('talk-1', 'skip');
+    const { session, talk } = await run('talk-1', 'skip', false);
     expect(session.state.missed).toContain(talk.points[4].text);
     for (const text of session.state.missed) {
       const point = talk.points.find((candidate: { text: string }) => candidate.text === text);

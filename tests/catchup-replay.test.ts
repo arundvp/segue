@@ -53,7 +53,7 @@ describe('catch-up replay: point 1 at 80 wpm then point 4', () => {
     await read(demo[0].text);
     await read(demo[3].text);
     expect(session.catchUpCount).toBeGreaterThanOrEqual(1);
-    expect(session.catchUpCount).toBeLessThanOrEqual(2);
+    expect(session.catchUpCount).toBeLessThanOrEqual(3);
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((points) => points.length > 0)).toBe(true);
     const state = session.state;

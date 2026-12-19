@@ -45,7 +45,7 @@ export class Session extends SessionBase {
       if (this.consumeBridgeWord(word)) continue;
       const stateBefore = this.ledger.state;
       const positionBefore = this.align.position;
-      const displayedId = this.nextPendingPointId();
+      const displayedId = stateBefore === 'OFF_SCRIPT' ? this.nextPendingPointId() : undefined;
       const currentId = stateBefore === 'OFF_SCRIPT'
         ? displayedId
         : this.script[positionBefore]?.pointId ?? this.script[positionBefore - 1]?.pointId;
@@ -155,6 +155,7 @@ export class Session extends SessionBase {
     }
     this.markCompleted();
     this.measure();
+    if (pendingPoints(this.ledger).length === 0) this.restoreDroppedPoints();
     this.maybeCatchUp();
     this.maybeRewrite();
     this.maybeBridge();
@@ -182,6 +183,7 @@ export class Session extends SessionBase {
       }
     }
     this.markCompleted();
+    if (pendingPoints(this.ledger).length === 0) this.restoreDroppedPoints();
     this.maybeBridge();
   }
   private maybeCatchUp(): void {
