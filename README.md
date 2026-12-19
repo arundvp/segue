@@ -103,7 +103,7 @@ Open http://localhost:5173 in Chrome, paste bullet points (a line starting with
 `*` is must-say), set the target length, and press Start. Speech input uses
 Chrome's recognizer by default; set `SPEECH_SOURCE=whisper` in `.env` to send
 rolling audio windows to Whisper on Fireworks instead (`FIREWORKS_ASR_MODEL`,
-default `whisper-v3`). Chrome recognition language defaults to `en-IN`; override
+default `whisper-v3`). Chrome recognition language defaults to `en-US`; override
 it with `SPEECH_LANG` in `.env`. The session stops listening when the timer
 reaches zero.
 

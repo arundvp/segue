@@ -193,7 +193,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/config', auth, (_request, response) => {
     response.json({
       speechSource: process.env.SPEECH_SOURCE === 'whisper' ? 'whisper' : process.env.SPEECH_SOURCE === 'local' ? 'local' : 'chrome',
-      speechLang: process.env.SPEECH_LANG || 'en-IN',
+      speechLang: process.env.SPEECH_LANG || 'en-US',
     });
   });
 
