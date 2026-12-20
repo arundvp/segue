@@ -8,24 +8,26 @@ optional lines so the starred must-say points still fit.
 
 Live preview: **https://segue-gua6.onrender.com**
 
+Access code: fireworks.ai
+
 Use desktop Chrome. The first load can take up to a minute while the free server wakes.
 
-Enter the access code you were given. Segue keeps it for this browser session
-only, and asks again in a new session.
+Enter the access code above. Segue keeps it for this browser session only,
+and asks again in a new session.
 
 ## Results at a glance
 
-Measured on 2026-12-16 across five placeholder talks written for the benchmark.
+Measured on 2026-12-19 across five placeholder talks written for the benchmark.
 Full details: [results-live.md](results-live.md).
 
 | Measure | Result |
 | --- | --- |
-| Model that answered | `deepseek-v4p1-flash-1214-ultrafast` (25 calls) |
+| Model that answered | `deepseek-v4p1-flash-1214-ultrafast` (20 calls), `glm-5p3` (1), `glm-5p3-flash` (1) |
 | Bridge responses passing `checkBridge` | 5/5 |
-| Bridge total time | median 796 ms; slowest 1045 ms |
-| Catch-up scenarios applied | 5/5 |
-| Time to applied catch-up | median 2511 ms; slowest 3171 ms |
-| Catch-up candidate lines passing per-line checks | 58/385 (15.1%) |
+| Bridge total time | median 826 ms; slowest 908 ms |
+| Catch-up scenarios applied | 2/5 |
+| Time to applied catch-up | median 2049 ms; slowest 2079 ms |
+| Catch-up candidate lines passing per-line checks | 58/295 (19.7%) |
 
 ## Documentation
 
@@ -74,9 +76,10 @@ flowchart LR
 
 ![Catch-up with a shortened line](docs/screenshots/05-catch-up-shortened.png)
 
-![Live run with a real voice: the bridge appeared 3.0 s after the speaker drifted.](docs/screenshots/live-bridge.png)
+![Earlier layout — live run with a real voice: the bridge appeared 3.0 s after the speaker drifted.](docs/screenshots/live-bridge.png)
 
-Live run with a real voice: the bridge appeared 3.0 s after the speaker drifted.
+Earlier layout: live run with a real voice, where the bridge appeared 3.0 s
+after the speaker drifted.
 
 ## Run it
 
@@ -109,16 +112,38 @@ reaches zero.
 
 ## How it works
 
+- **Reading column and top band** (`index.html`, `src/ui-render.ts`): the
+  current line and all upcoming planned lines are one vertical list in script
+  order. Every line uses the same font, size, weight and column width, so a
+  line never re-wraps when it becomes current. Lines are distinguished by
+  colour: current white, next `#A8A49C`, later `#8E8A83`. A `4px` amber bar
+  and small `Now` label mark the current line at a fixed top position. A
+  fixed-height band above the column holds either the last-heard text clipped
+  to two lines or the bridge card, so a bridge never moves the reading line.
+  Advancing moves the column up over 350 ms ease-out while the leaving line
+  fades; `prefers-reduced-motion` switches without animation. Shortened lines
+  show `Shortened to fit · N words to M` directly above them, and dropped lines
+  leave the column for the Dropped card in the right rail.
+- **Pace** (`src/pace.ts`): measured over a rolling 20-second window after at
+  least 10 words and 5 seconds. It is words heard divided by speaking time:
+  gaps longer than 2 seconds between consecutive heard words count as 2
+  seconds, and silence after the last word does not lower the pace. Pace is
+  clamped to 60–300 wpm and drives the top-bar projection, must-say guard,
+  catch-up trigger and caps, and restore check; time left remains real clock
+  time. After 3 seconds without words the pill reads `Listening · paused`.
 - **Tracker** (`src/aligner.ts`): a heard word matches when the edit distance is
   at most 1 for words of five letters or fewer and at most 2 for longer words.
   The position advances only when two of the last three heard words match
-  consecutive script words and at least one is a non-common word. Numbers are
+  consecutive script words and at least one is a non-common word; crossing
+  into a later point needs both confirming words to be non-common. Numbers are
   canonicalised before comparison. Coverage counts words only while the
   tracker is inside that point; a point is credited at 70% and finished on two
   of its last three words, two non-common words of the next point, or 1.5 s of
   silence after credit. Going off script takes four non-common words in a row
   that match nothing in the window; common words neither count nor reset that
-  run.
+  run. While off script, matching is restricted to the displayed current line,
+  so the current line does not change and a skip cannot happen during the
+  drift.
 - **Scheduler and catch-up** (`src/planner.ts`, `src/catchup*.ts`): plain code
   keeps script order and drops optional points from the end until the planned
   words fit. When the speaker is behind, plain code first applies that plan
@@ -127,18 +152,22 @@ reaches zero.
   failed lines keep their original text, and one repair call asks for the
   failed lines only. If the accepted set is still over budget, optional lines
   are dropped from the end. A 4-second timeout falls back to the plain-code
-  schedule.
+  schedule. The must-say guard reserves only words still to be said: remaining
+  words for the line being read and zero for a credited line. Dropped lines
+  are checked again before the talk can end; if a dropped line fits in the
+  remaining time at the speaking pace, it is restored and the talk continues.
 - **Bridge** (`src/planner.ts` + `server/`): once 1.5 s have passed since going
   off script and at least six tangent words are available, the model writes one
   sentence of at most 22 words connecting the tangent to the next point. It
   uses finalized tangent sentences if any, otherwise the stable interim words
   passed to the tracker, and never waits for a final result. New and retry
   bridge requests have their own 10-second cooldown and are not blocked by a
-  re-plan or catch-up.
-  The card stays until three words of the next line are said; it does not
-  expire, and a replacement needs at least 12 new off-script words (at most
-  twice per drift). A bridge that arrives after the speaker returns is
-  discarded. The verifier
+  re-plan or catch-up. One drift produces at most one shown bridge; a new
+  bridge needs a new drift after the speaker has returned to the script.
+  Reading the bridge aloud counts as reading the bridge, not as off-script
+  speech or progress into the next line, and the next line is then expected
+  from its first word. The card stays until three words of the next line are
+  said. A bridge that arrives after the speaker returns is discarded. The verifier
   rejects too-long sentences, trailing dashes, new numbers or names, and
   sentences that repeat the next point; rejected bridges are logged in
   Activity, not shown as a banner. Time to first token and total time are
@@ -155,7 +184,7 @@ These values are read from the current code:
 - **Parallel candidates:** `3` initial catch-up candidates requested in parallel (`src/catchup-run.ts`).
 - **Repair call:** one follow-up call for failed lines only when at least one line failed verification; it uses the same `max_tokens` formula with only the failed points in `input.points` (`src/catchup-run.ts`).
 - **Catch-up timeout:** `4000 ms` (`CATCH_UP_TIMEOUT_MS`); after that the plain-code plan is used and late results are discarded (`src/catchup-run.ts`, `src/session.ts`).
-- **Bridge cooldown:** `10000 ms` between new or retry bridge requests (`BRIDGE_COOLDOWN_MS`, `src/session.ts`). A shown bridge is replaced only after 12 new off-script words and at most twice per drift.
+- **Bridge cooldown:** `10000 ms` between new or retry bridge requests (`BRIDGE_COOLDOWN_MS`, `src/session.ts`). One drift produces at most one shown bridge; a new bridge requires returning to the script and drifting again.
 - **Catch-up cooldown:** `15000 ms` (`CATCH_UP_COOLDOWN_MS`) with a `5000 ms` minimum gap (`CATCH_UP_MIN_GAP_MS`, `src/session-base.ts`); a pace drop that makes the budget more than 15% smaller allows a re-plan after the minimum gap.
 
 ## Benchmark results
@@ -206,8 +235,13 @@ recorded in [`results-live.md`](results-live.md).
 - **A bridge or rewrite can be rejected.** The verifier reports the specific
   reason in Activity and keeps the original script on screen.
 - **The server holds your key.** A public deployment is gated by `ACCESS_CODE`,
-  a per-IP minute limit and a daily call cap; keep the access code private.
-  `/plan` forwards any prompt it is given.
+  a per-IP minute limit and a daily call cap; the preview access code is
+  published above, while the Fireworks API key stays on the server. `/plan`
+  forwards any prompt it is given.
+- **Skipping a whole line can be treated as a tangent.** The tracker only jumps
+  ahead after sustained matching of a later line (two consecutive non-common
+  words); otherwise it goes off script and offers a bridge back to the pending
+  line.
 - **Placeholder fixtures.** The five talks are written for the benchmark and
   marked PLACEHOLDER in their titles.
 - **No persistence.** Reloading the page loses the talk; there are no accounts,

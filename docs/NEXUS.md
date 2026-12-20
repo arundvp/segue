@@ -2,6 +2,19 @@
 
 ## Build time — `nexus codex usage`
 
+### 2026-12-19 capture
+
+Measured from the output of `nexus codex usage` captured on **2026-12-19**.
+The command reported **1 session** and **2,407 calls**, using **22M input
+tokens** and **2.47M output tokens** in total. Account ids, emails and keys
+are omitted here. The capture showed no split by model; the command reported
+only `nexus/auto`, and noted that **4 sub-agents** were included in the model
+totals. Spend was shown as `n/a`.
+
+| Model shown by the command | Calls | Input | Output | Cache read |
+| --- | ---: | ---: | ---: | ---: |
+| `nexus/auto` | 2,407 | 22M | 2.47M | 953M |
+
 ### 2026-12-16 capture
 
 Measured from the output of `nexus codex usage` captured on **2026-12-16**.
@@ -44,27 +57,34 @@ in this capture.
 The app sends `model: "auto"` to Fireworks and records the model that answered
 each call, together with time to first token, total time and output tokens.
 The table below is copied from the measured run in
-[`results-live.md`](../results-live.md) on **2026-12-16**.
+[`results-live.md`](../results-live.md) on **2026-12-19**.
 
 | Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median reasoning tokens | Median content tokens | Median tokens/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `deepseek-v4p1-flash-1214-ultrafast` | 25 | 853 ms | 1432 ms | 1150 ms | 1745 ms | 0 | 307 | 245.3 |
+| `deepseek-v4p1-flash-1214-ultrafast` | 20 | 848 ms | 1338 ms | 962 ms | 1490 ms | 0 | 287 | 270 |
+| `glm-5p3` | 1 | 0 ms | 0 ms | 5514 ms | 5514 ms | 1180 | 0 | 214 |
+| `glm-5p3-flash` | 1 | 1479 ms | 1479 ms | 3104 ms | 3104 ms | 0 | 217 | 69.9 |
 
 ### Observed by call type
 
 | Call type | Model | Calls | Median TTFT | Slowest TTFT | Median total | Slowest total | Median reasoning tokens | Median content tokens |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Bridge | `deepseek-v4p1-flash-1214-ultrafast` | 5 | 784 ms | 1041 ms | 796 ms | 1045 ms | 0 | 22 |
-| Catch-up | `deepseek-v4p1-flash-1214-ultrafast` | 20 | 867 ms | 1432 ms | 1176 ms | 1745 ms | 0 | 320 |
+| Bridge | `deepseek-v4p1-flash-1214-ultrafast` | 5 | 825 ms | 907 ms | 826 ms | 908 ms | 0 | 22 |
+| Catch-up | `deepseek-v4p1-flash-1214-ultrafast` | 15 | 871 ms | 1338 ms | 1033 ms | 1490 ms | 0 | 291 |
+| Catch-up | `glm-5p3` | 1 | 0 ms | 0 ms | 5514 ms | 5514 ms | 1180 | 0 |
+| Catch-up | `glm-5p3-flash` | 1 | 1479 ms | 1479 ms | 3104 ms | 3104 ms | 0 | 217 |
 
 This run sent `reasoning_effort: "none"`; no 400 fallback was needed. The 5
 bridge calls all came from `deepseek-v4p1-flash-1214-ultrafast`, and 5 of 5
-passed `checkBridge`. All 5 catch-up scenarios triggered and all 5 applied at
-least one accepted line; 58 of 385 candidate lines passed the per-line checks
-(15.1%), 35 lines were shortened in the final plans, and no scenario timed
-out. The median time from trigger to applied catch-up was 2511 ms and the
-slowest was 3171 ms (n=5). The 4-second catch-up limit is kept, so a slower
-route falls back to the plain plan and its late result is discarded.
+passed `checkBridge`. All 5 catch-up scenarios triggered; 2 of 5 applied at
+least one accepted line. The catch-up calls were served by
+`deepseek-v4p1-flash-1214-ultrafast` (15), `glm-5p3` (1) and
+`glm-5p3-flash` (1). 58 of 295 candidate lines passed the per-line checks
+(19.7%); 15 lines were shortened in the final plans, and 3 of 5 scenarios
+timed out at 4 seconds and used the plain plan. The median time from trigger
+to applied catch-up was 2049 ms and the slowest was 2079 ms (n=2). The
+4-second catch-up limit is kept, so a slower route falls back to the plain
+plan and its late result is discarded.
 These are observations from the recorded run, not a description of how Nexus
 chooses a model. For routing policy, see the
 [Fireworks Nexus Auto documentation](https://docs.fireworks.ai/nexus/auto).

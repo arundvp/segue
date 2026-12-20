@@ -34,9 +34,9 @@ The speaker is behind the measured pace; Segue accepts a verified catch-up rewri
 
 ## 06-dropped-line.png
 
-![The speaker is behind pace; Segue drops an optional point to protect the must-say points and explains the drop.](screenshots/06-dropped-line.png)
+![The speaker is behind pace; Segue drops an optional point to fit the time and explains the drop in the Dropped rail card.](screenshots/06-dropped-line.png)
 
-The speaker is behind pace; Segue drops an optional point to protect the must-say points and explains the drop.
+The speaker is behind pace; Segue drops an optional point to fit the time and explains the drop in the Dropped rail card.
 
 ## 07-must-say-said.png
 

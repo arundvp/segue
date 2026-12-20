@@ -159,10 +159,12 @@ The server forwards one `/plan`
 call to Fireworks with model `auto` and returns the text, served model and
 timings. `checkBridge` runs in code and returns `pass` or a specific reason:
 empty, too long, ends with a dash, new number, new name or repeats the next
-point. Only a passing sentence appears in the Bridge back card, shown in its
-own amber zone above the Frozen lines, until the speaker says three words of
-the next line; it does not expire. A replacement is requested only after 12
-new off-script words and at most twice per drift. A shown bridge Activity entry includes its
+point. Only a passing sentence appears in the Bridge back card, shown in the
+fixed-height top band above the reading column, until the speaker says three
+words of the next line; it does not expire. One drift produces at most one
+shown bridge; a new bridge needs a new drift after the speaker returns to the
+script. Words matching the bridge sentence count as reading the bridge and do
+not move the tracker into the next line. A shown bridge Activity entry includes its
 model time and how long after drift it appeared. If the speaker returns before the reply
 arrives, the reply is discarded and Activity logs `Bridge not needed: you came
 back`. A rejected sentence never becomes a red banner; it is logged in

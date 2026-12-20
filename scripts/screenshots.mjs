@@ -204,6 +204,14 @@ async function emit(page, text) {
   await page.waitForTimeout(120);
 }
 
+async function emitSlowly(page, text) {
+  const words = text.split(/\s+/).filter(Boolean);
+  for (let index = 0; index < words.length; index += 2) {
+    await emit(page, words.slice(index, index + 2).join(' '));
+    await page.waitForTimeout(2100);
+  }
+}
+
 async function screenshot(page, file) {
   await page.screenshot({ path: join(outDir, file) });
 }
@@ -266,11 +274,17 @@ async function main() {
           return;
         }
         if (recordedMode === 'catchup-ok') {
+          const entries = [...prompt.matchAll(/^([A-Za-z0-9_-]+)\s*\|\s*max\s+(\d+)\s+words\s*\|\s*(.*)$/gm)];
+          const lines = entries.map(([, id, cap, text]) => {
+            if (id === 'p4') return 'p4| ' + p4Short;
+            if (id === 'p5') return 'p5| ' + p5Short;
+            return id + '| ' + text.split(/\s+/).slice(0, Number(cap)).join(' ');
+          });
           await route.fulfill({
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
-              text: 'p4| ' + p4Short + '\np5| ' + p5Short,
+              text: lines.join('\n'),
               model: 'recorded-model', ttftMs: 14, totalMs: 30, outputTokens: 24,
             }),
           });
@@ -352,8 +366,7 @@ async function main() {
     recordedMode = 'catchup-ok';
     for (let attempt = 0; attempt < (recorded ? 1 : 3); attempt += 1) {
       await startSession(page, base, catchUpScript, 1);
-      await emit(page, 'Last quarter our onboarding took nine days and every team knew that');
-      await page.waitForTimeout(10200);
+      await emitSlowly(page, 'Last quarter our onboarding took nine days and every team knew that');
       try {
         await page.waitForFunction(() =>
           document.getElementById('reading-track').innerText.includes('Shortened to fit'), null,
@@ -369,11 +382,10 @@ async function main() {
     // 06 dropped line
     recordedMode = 'none';
     await startSession(page, base, dropScript, 1);
-    await emit(page, words(10, 'opening'));
-    await page.waitForTimeout(5400);
-    await page.waitForFunction(() => document.getElementById('dropped-list').innerText.includes('Dropped to protect your must-say points.'));
+    await emitSlowly(page, words(10, 'opening'));
+    await page.waitForFunction(() => document.querySelectorAll('#dropped-list .dropped-item').length > 0);
     await screenshot(page, '06-dropped-line.png');
-    caption('06-dropped-line.png', 'The speaker is behind pace; Segue drops an optional point to protect the must-say points and explains the drop.', false);
+    caption('06-dropped-line.png', 'The speaker is behind pace; Segue drops an optional point to fit the time and explains the drop in the Dropped rail card.', false);
 
     // 07 must-say chip turning to said
     recordedMode = 'none';
@@ -387,8 +399,7 @@ async function main() {
     // 08 rewrite rejected in the Activity log
     recordedMode = 'catchup-reject';
     await startSession(page, base, rejectScript, 1);
-    await emit(page, 'amber bison cedar dune ember fjord grove harbor ivory jasper');
-    await page.waitForTimeout(10200);
+    await emitSlowly(page, 'amber bison cedar dune ember fjord grove harbor ivory jasper');
     await page.waitForFunction(() => document.getElementById('activity-list').innerText.includes('Rewrite rejected: it lost the word'), null, { timeout: recorded ? 5000 : 9000 });
     await screenshot(page, '08-rewrite-rejected.png');
     caption('08-rewrite-rejected.png', 'The speaker is over budget; Segue rejects a catch-up rewrite that lost the word not and logs the reason in Activity.', true);
@@ -414,8 +425,8 @@ async function main() {
     // 11 full Must say and Dropped rail cards at 1920x1020
     await page.setViewportSize({ width: 1920, height: 1020 });
     recordedMode = 'none';
-    await startSession(page, base, railScript, 1);
-    await emit(page, words(10, 'railfirst'));
+    await startSession(page, base, railScript, 0.5);
+    await emitSlowly(page, words(10, 'railfirst'));
     await page.waitForFunction(() =>
       document.querySelectorAll('#dropped-list .dropped-item').length === 2 &&
       document.querySelectorAll('#must-list .must-item').length === 2, null, { timeout: 12000 });
