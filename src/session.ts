@@ -32,11 +32,22 @@ export class Session extends SessionBase {
     this.maybeCatchUp();
   }
 
+  previewWords(words: string[]): void {
+    if (this.ledger.state === 'OFF_SCRIPT') {
+      this.preview = [];
+      return;
+    }
+    this.syncCurrentLineTracking();
+    this.preview = canonicalizeWords(words.filter((word) => word.trim() !== ''));
+    this.markCompleted();
+  }
+
   hear(words: string[]): void {
     this.paceTracker.record(words.length, this.ledger.elapsedSec);
     const canonical = canonicalizeWords(words);
     if (canonical.length > 0) this.lastHeardSec = this.ledger.elapsedSec;
     this.confirmedTarget = undefined;
+    this.syncCurrentLineTracking();
     for (const raw of words) {
       this.spokenWords += 1;
       this.pushSentenceWord(raw);
@@ -75,7 +86,38 @@ export class Session extends SessionBase {
           }
         }
       } else {
-        this.coverage.observe(currentId, word);
+        const recent = heard.state.recent;
+        const lastRecent = recent.length > 0 ? recent[recent.length - 1] : null;
+        const matchedId = normalize(word) !== '' && lastRecent !== null
+          ? this.script[lastRecent]?.pointId
+          : undefined;
+        this.coverage.observe(matchedId && matchedId !== currentId ? matchedId : currentId, word);
+
+        const positionAfter = this.align.position;
+        const newLineId = positionAfter > positionBefore
+          ? this.script[positionAfter - 1]?.pointId
+          : undefined;
+        if (newLineId && newLineId !== currentId) {
+          let lineStart = positionAfter - 1;
+          while (lineStart > 0 && this.script[lineStart - 1]?.pointId === newLineId) {
+            lineStart -= 1;
+          }
+          const matchedSet = new Set(this.align.matched);
+          let content = 0;
+          let matchedContent = 0;
+          for (let index = lineStart; index < positionAfter; index += 1) {
+            const entry = this.script[index];
+            if (!entry || entry.pointId !== newLineId || isCommon(entry.word)) continue;
+            content += 1;
+            if (matchedSet.has(index)) matchedContent += 1;
+          }
+          if (content > 0 && matchedContent * 2 >= content) {
+            for (let index = lineStart; index < positionAfter; index += 1) {
+              const entry = this.script[index];
+              if (entry?.pointId === newLineId) this.coverage.observe(newLineId, entry.word);
+            }
+          }
+        }
       }
       let event = heard.event;
       if (heard.event === 'SKIPPED') {

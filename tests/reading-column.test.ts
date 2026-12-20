@@ -121,7 +121,7 @@ describe('reading column view data', () => {
     });
   });
 
-  it('puts dropped lines in the rail list with a number, truncated text and retry note', () => {
+  it('puts dropped lines in the rail list with a number, truncated text and reason', () => {
     const state = stateWithDropped();
     expect(state.droppedLines.map((line) => line.id)).toEqual(['p2', 'p5']);
     const items = droppedItems(state);
@@ -130,9 +130,9 @@ describe('reading column view data', () => {
       { id: 'p5', number: '5' },
     ]);
     expect(items[0].text).toContain('second line');
-    expect(items[0].note).toContain('Say it anyway and it counts.');
+    expect(items[0].note).toBe('Dropped: you moved ahead.');
     expect(items[1].note).toContain('Dropped to fit the time.');
-    expect(items[1].note).toContain('Say it anyway and it counts.');
+    expect(items[1].note).not.toContain('Say it anyway');
   });
 });
 

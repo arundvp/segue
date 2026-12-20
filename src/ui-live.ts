@@ -1,7 +1,7 @@
 import { Session } from './session.ts';
 import type { PointInput } from './ledger.ts';
 import type { SessionState } from './view.ts';
-import { startMic, type Mic } from './sources/mic.ts';
+import { micLogJson, startMic, type Mic } from './sources/mic.ts';
 import { startWhisper, type Whisper } from './sources/whisper.ts';
 import { startStream, type Stream } from './sources/stream.ts';
 import { byId } from './ui-dom.ts';
@@ -49,6 +49,24 @@ export function mountLive(onStop: () => void): LiveController {
   let offTimer: number | null = null;
   let offElapsed = 0;
   let offLogged = false;
+
+  const saveMicLog = byId<HTMLAnchorElement>('save-mic-log');
+  const debugMicLog = typeof window !== 'undefined' && window.location.href.includes('debug=1');
+  if (debugMicLog && saveMicLog) {
+    saveMicLog.hidden = false;
+    saveMicLog.addEventListener('click', (event) => {
+      event.preventDefault();
+      const blob = new Blob([micLogJson()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'segue-mic-log.json';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    });
+  }
 
   const addActivity = (text: string, elapsedSec: number): void => {
     activity = sortActivity([{ time: formatMinutesSeconds(elapsedSec), text }, ...activity]);
@@ -222,6 +240,11 @@ export function mountLive(onStop: () => void): LiveController {
       active.addFinalSentence(text);
       render();
     };
+    const onPending = (words: string[]): void => {
+      if (session !== active || finished) return;
+      active.previewWords(words);
+      render();
+    };
     const onStatus = (status: string): void => {
       if (session !== active || finished) return;
       micStatus = status;
@@ -237,7 +260,7 @@ export function mountLive(onStop: () => void): LiveController {
         ? await startWhisper({ onWords, onError })
         : config.speechSource === 'local'
           ? await startStream({ onWords, onError })
-          : startMic({ onWords, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-US');
+          : startMic({ onWords, onPending, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-US');
       if (session !== active || finished) {
         source.stop();
         return;

@@ -86,6 +86,9 @@ export class SessionBase {
   protected restoredAt = new Map<string, number>();
   protected lastHeardSec: number | null = null;
   protected confirmedTarget: string | undefined;
+  protected preview: string[] = [];
+  protected trackedCurrentId: string | undefined;
+  protected currentLineStartWord = 0;
   protected deps: SessionDeps;
 
   constructor(points: PointInput[], targetSec: number, deps: SessionDeps = {}) {
@@ -139,6 +142,8 @@ export class SessionBase {
       confirmedTargetId: this.confirmedTarget,
       silenceSec,
       offScript: this.ledger.state === 'OFF_SCRIPT',
+      pendingWords: this.preview,
+      wordsHeardSinceCurrent: this.wordsHeardSinceCurrent(),
     });
     this.confirmedTarget = undefined;
     this.ledger = result.ledger;
@@ -154,6 +159,30 @@ export class SessionBase {
     this.missedIds = this.missedIds.filter((id) =>
       this.ledger.points.some((point) => point.id === id && point.must && !point.credited),
     );
+    this.syncCurrentLineTracking();
+  }
+
+  protected firstPendingId(): string | undefined {
+    const pending = pendingPoints(this.ledger);
+    if (pending.length === 0) return undefined;
+    if (this.order.length > 0) {
+      const ordered = this.order.find((id) => pending.some((point) => point.id === id));
+      if (ordered) return ordered;
+    }
+    return pending[0]?.id;
+  }
+
+  protected wordsHeardSinceCurrent(): number {
+    return Math.max(0, this.spokenWords - this.currentLineStartWord);
+  }
+
+  protected syncCurrentLineTracking(): void {
+    const current = this.firstPendingId();
+    if (current !== this.trackedCurrentId) {
+      this.trackedCurrentId = current;
+      this.currentLineStartWord = this.spokenWords;
+      this.preview = [];
+    }
   }
 
   protected recordSkipped(ids: string[]): void {
@@ -290,6 +319,7 @@ export class SessionBase {
     this.coverage.restore(snapshot);
     this.align = reanchorAlign(this.script, oldScript, oldAlign, this.nextPendingPointId());
     this.baseline = this.ledger;
+    this.syncCurrentLineTracking();
   }
 
   protected pendingSkipped(
@@ -335,6 +365,7 @@ export class SessionBase {
     this.script = buildScript(matchingPoints(this.ledger, this.originals));
     this.align = reanchorAlign(this.script, oldScript, oldAlign, this.nextPendingPointId());
     this.baseline = this.ledger;
+    this.syncCurrentLineTracking();
   }
 
   protected followSpeaker(skippedIds: string[]): void {
@@ -362,6 +393,7 @@ export class SessionBase {
     this.frozen = frozen;
     this.reconcilePlan();
     this.baseline = this.ledger;
+    this.syncCurrentLineTracking();
   }
 
   protected pushSentenceWord(word: string): void {
@@ -394,6 +426,7 @@ export class SessionBase {
       this.align = reanchorAlign(this.script, oldScript, oldAlign, this.nextPendingPointId());
     }
     this.baseline = this.ledger;
+    this.syncCurrentLineTracking();
   }
 
   protected reconcilePlan(): void {

@@ -136,10 +136,10 @@ describe('startMic', () => {
       FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi there')], resultIndex: 0 });
       FakeRecognition.instances[0].onresult?.({ results: [interimResult('hi there')], resultIndex: 0 });
       FakeRecognition.instances[0].onend?.();
-      vi.advanceTimersByTime(250);
+      expect(FakeRecognition.instances).toHaveLength(2);
       FakeRecognition.instances[1].onresult?.({ results: [interimResult('next time')], resultIndex: 0 });
       FakeRecognition.instances[1].onresult?.({ results: [interimResult('next time')], resultIndex: 0 });
-      expect(emittedWords(onWords)).toEqual(['hi', 'next']);
+      expect(emittedWords(onWords)).toEqual(['hi', 'there', 'next']);
       mic.stop();
     } finally {
       vi.useRealTimers();
@@ -168,8 +168,6 @@ describe('startMic', () => {
     try {
       const mic = startMic({ onWords: () => {} }, FakeRecognition as RecognitionCtor);
       FakeRecognition.instances[0].onend?.();
-      expect(FakeRecognition.instances).toHaveLength(1);
-      vi.advanceTimersByTime(250);
       expect(FakeRecognition.instances).toHaveLength(2);
       expect(FakeRecognition.instances[1].started).toBe(1);
       expect(FakeRecognition.instances[1].continuous).toBe(true);
