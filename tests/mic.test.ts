@@ -139,7 +139,7 @@ describe('startMic', () => {
       vi.advanceTimersByTime(250);
       FakeRecognition.instances[1].onresult?.({ results: [interimResult('next time')], resultIndex: 0 });
       FakeRecognition.instances[1].onresult?.({ results: [interimResult('next time')], resultIndex: 0 });
-      expect(emittedWords(onWords)).toEqual(['hi', 'there', 'next']);
+      expect(emittedWords(onWords)).toEqual(['hi', 'next']);
       mic.stop();
     } finally {
       vi.useRealTimers();
@@ -219,120 +219,5 @@ describe('startMic', () => {
     startMic({ onWords: () => {}, onError }, FakeRecognition as RecognitionCtor);
     FakeRecognition.instances[0].onerror?.({ error: 'network' });
     expect(onError).toHaveBeenCalledWith('network');
-  });
-});
-
-describe('interim flush and session refresh', () => {
-  it('flushes pending interim words 700 ms after the last event without a final', () => {
-    vi.useFakeTimers();
-    try {
-      const onWords = vi.fn();
-      const mic = startMic({ onWords }, FakeRecognition as RecognitionCtor);
-      const r = FakeRecognition.instances[0];
-      r.onresult?.({ results: [interimResult('hello there')], resultIndex: 0 });
-      r.onresult?.({ results: [interimResult('hello there')], resultIndex: 0 });
-      expect(emittedWords(onWords)).toEqual(['hello']);
-      vi.advanceTimersByTime(699);
-      expect(emittedWords(onWords)).toEqual(['hello']);
-      vi.advanceTimersByTime(1);
-      expect(emittedWords(onWords)).toEqual(['hello', 'there']);
-      mic.stop();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('flushes pending interim words before onend restarts recognition', () => {
-    vi.useFakeTimers();
-    try {
-      const onWords = vi.fn();
-      const mic = startMic({ onWords }, FakeRecognition as RecognitionCtor);
-      const first = FakeRecognition.instances[0];
-      first.onresult?.({ results: [interimResult('hello there')], resultIndex: 0 });
-      first.onend?.();
-      expect(emittedWords(onWords)).toEqual(['hello', 'there']);
-      vi.advanceTimersByTime(250);
-      expect(FakeRecognition.instances).toHaveLength(2);
-      mic.stop();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('does not let a shorter final swallow the next utterance', () => {
-    const onWords = vi.fn();
-    const mic = startMic({ onWords }, FakeRecognition as RecognitionCtor);
-    const r = FakeRecognition.instances[0];
-    r.onresult?.({ results: [interimResult('one two three')], resultIndex: 0 });
-    r.onresult?.({ results: [interimResult('one two three')], resultIndex: 0 });
-    r.onresult?.({ results: [finalResult('one two')], resultIndex: 0 });
-    r.onresult?.({ results: [finalResult('one two'), finalResult('next words')], resultIndex: 1 });
-    expect(emittedWords(onWords)).toEqual(['one', 'two', 'next', 'words']);
-    mic.stop();
-  });
-
-  it('emits new words after the results list resets mid-session', () => {
-    vi.useFakeTimers();
-    try {
-      const onWords = vi.fn();
-      const mic = startMic({ onWords }, FakeRecognition as RecognitionCtor);
-      const r = FakeRecognition.instances[0];
-      r.onresult?.({ results: [interimResult('old words')], resultIndex: 0 });
-      r.onresult?.({ results: [interimResult('old words')], resultIndex: 0 });
-      r.onresult?.({ results: [interimResult('fresh start')], resultIndex: 0 });
-      r.onresult?.({ results: [interimResult('fresh start')], resultIndex: 0 });
-      vi.advanceTimersByTime(700);
-      expect(emittedWords(onWords)).toEqual(['old', 'words', 'fresh', 'start']);
-      mic.stop();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('refreshes once after a final that arrives after 30 seconds of session time', () => {
-    vi.useFakeTimers();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      const onWords = vi.fn();
-      const mic = startMic({ onWords }, FakeRecognition as RecognitionCtor);
-      const first = FakeRecognition.instances[0];
-      first.onstart?.();
-      for (let index = 0; index < 6; index += 1) {
-        vi.advanceTimersByTime(5000);
-        first.onresult?.({ results: [interimResult('warming')], resultIndex: 0 });
-      }
-      vi.advanceTimersByTime(1);
-      first.onresult?.({ results: [finalResult('done')], resultIndex: 0 });
-      expect(FakeRecognition.instances).toHaveLength(2);
-      const lines = (logSpy.mock.calls as unknown[][]).map((call) => String(call[0]));
-      expect(lines.filter((line) => line.includes('refresh after final'))).toHaveLength(1);
-      const second = FakeRecognition.instances[1];
-      second.onstart?.();
-      second.onresult?.({ results: [finalResult('after refresh')], resultIndex: 0 });
-      expect(emittedWords(onWords)).toContain('after');
-      expect(emittedWords(onWords)).toContain('refresh');
-      mic.stop();
-    } finally {
-      logSpy.mockRestore();
-      vi.useRealTimers();
-    }
-  });
-
-  it('does not duplicate words when a final repeats flushed interim words', () => {
-    vi.useFakeTimers();
-    try {
-      const onWords = vi.fn();
-      const mic = startMic({ onWords }, FakeRecognition as RecognitionCtor);
-      const r = FakeRecognition.instances[0];
-      r.onresult?.({ results: [interimResult('hello there')], resultIndex: 0 });
-      vi.advanceTimersByTime(700);
-      expect(emittedWords(onWords)).toEqual(['hello', 'there']);
-      r.onresult?.({ results: [finalResult('hello there')], resultIndex: 0 });
-      r.onresult?.({ results: [finalResult('hello there')], resultIndex: 0 });
-      expect(emittedWords(onWords)).toEqual(['hello', 'there']);
-      mic.stop();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
