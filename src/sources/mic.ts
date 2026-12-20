@@ -25,6 +25,7 @@ export type RecognitionCtor = new () => RecognitionLike;
 
 export interface MicHandlers {
   onWords(words: string[]): void;
+  onPending?(words: string[]): void;
   onFinalSentence?(text: string): void;
   onError?(message: string): void;
   onStatus?(status: string): void;
@@ -159,15 +160,21 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
       }
       handlers.onWords(words);
     };
+    const notifyPending = (): void => {
+      const pending = passed.length < latestRaw.length ? latestRaw.slice(passed.length) : [];
+      handlers.onPending?.(pending);
+    };
     const flushPending = (): void => {
       clearQuiet();
-      if (passed.length >= latestNorm.length) return;
-      const from = passed.length;
-      const fresh = latestRaw.slice(from);
-      if (fresh.length === 0) return;
-      passed = latestNorm.slice();
-      previousNorm = latestNorm.slice();
-      emitWords(fresh);
+      if (passed.length < latestNorm.length) {
+        const fresh = latestRaw.slice(passed.length);
+        if (fresh.length > 0) {
+          passed = latestNorm.slice();
+          previousNorm = latestNorm.slice();
+          emitWords(fresh);
+        }
+      }
+      notifyPending();
     };
     flushCurrent = flushPending;
     const scheduleQuiet = (): void => {
@@ -266,6 +273,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
       const allNorm = allRaw.map(normalizedWord);
       if (allNorm.length === 0) {
         if (passed.length < latestNorm.length) scheduleQuiet();
+        notifyPending();
         return;
       }
 
@@ -345,6 +353,7 @@ export function startMic(handlers: MicHandlers, ctor?: RecognitionCtor, lang = '
       if (end > start) emitWords(allRaw.slice(start, end));
       if (end < allNorm.length) scheduleQuiet();
       else clearQuiet();
+      notifyPending();
     };
     recognition.onerror = (event) => {
       if (current !== recognition) return;

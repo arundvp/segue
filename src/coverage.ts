@@ -51,6 +51,16 @@ export class Coverage {
     return indices.filter((index) => this.covered.has(index)).length;
   }
 
+  wordCount(pointId: string): number {
+    return (this.byPoint.get(pointId) ?? []).length;
+  }
+
+  clone(): Coverage {
+    const copy = new Coverage(this.script);
+    copy.covered = new Set(this.covered);
+    return copy;
+  }
+
   observe(pointId: string | undefined, word: string): void {
     if (!pointId) return;
     const heard = normalize(word);
@@ -76,11 +86,15 @@ export class Coverage {
   }
 
   lastThreeHeard(pointId: string): boolean {
+    return this.lastWordsHeard(pointId, LAST_WORDS_WINDOW, LAST_WORDS_NEEDED);
+  }
+
+  lastWordsHeard(pointId: string, windowSize: number, needed = LAST_WORDS_NEEDED): boolean {
     const indices = this.byPoint.get(pointId) ?? [];
-    const last = indices.slice(-LAST_WORDS_WINDOW);
+    const last = indices.slice(-windowSize);
     if (last.length === 0) return false;
-    const needed = Math.min(LAST_WORDS_NEEDED, last.length);
-    return last.filter((index) => this.covered.has(index)).length >= needed;
+    const required = Math.min(needed, last.length);
+    return last.filter((index) => this.covered.has(index)).length >= required;
   }
 
   missing(pointId: string): string[] {

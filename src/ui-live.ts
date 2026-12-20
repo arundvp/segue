@@ -240,6 +240,11 @@ export function mountLive(onStop: () => void): LiveController {
       active.addFinalSentence(text);
       render();
     };
+    const onPending = (words: string[]): void => {
+      if (session !== active || finished) return;
+      active.previewWords(words);
+      render();
+    };
     const onStatus = (status: string): void => {
       if (session !== active || finished) return;
       micStatus = status;
@@ -255,7 +260,7 @@ export function mountLive(onStop: () => void): LiveController {
         ? await startWhisper({ onWords, onError })
         : config.speechSource === 'local'
           ? await startStream({ onWords, onError })
-          : startMic({ onWords, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-US');
+          : startMic({ onWords, onPending, onError, onFinalSentence, onStatus }, undefined, config.speechLang || 'en-US');
       if (session !== active || finished) {
         source.stop();
         return;

@@ -32,11 +32,22 @@ export class Session extends SessionBase {
     this.maybeCatchUp();
   }
 
+  previewWords(words: string[]): void {
+    if (this.ledger.state === 'OFF_SCRIPT') {
+      this.preview = [];
+      return;
+    }
+    this.syncCurrentLineTracking();
+    this.preview = canonicalizeWords(words.filter((word) => word.trim() !== ''));
+    this.markCompleted();
+  }
+
   hear(words: string[]): void {
     this.paceTracker.record(words.length, this.ledger.elapsedSec);
     const canonical = canonicalizeWords(words);
     if (canonical.length > 0) this.lastHeardSec = this.ledger.elapsedSec;
     this.confirmedTarget = undefined;
+    this.syncCurrentLineTracking();
     for (const raw of words) {
       this.spokenWords += 1;
       this.pushSentenceWord(raw);
