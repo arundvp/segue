@@ -196,15 +196,14 @@ export function finishHeadline(state: SessionState): string {
     formatMinutesSeconds(metrics.spareSec) + ' to spare';
 }
 
-export function dropNote(reason: DropReason | undefined, timeRemains: boolean): string {
-  const base = reason === 'must-say'
+export function dropNote(reason: DropReason | undefined, _timeRemains?: boolean): string {
+  return reason === 'must-say'
     ? 'Dropped to protect your must-say points.'
     : reason === 'catch-up'
       ? 'Dropped to fit the time.'
       : reason === 'skip'
         ? 'Dropped: you moved ahead.'
         : 'Dropped: no time left.';
-  return base + (timeRemains ? ' Say it anyway and it counts.' : '');
 }
 
 export interface DroppedItem {
@@ -223,7 +222,7 @@ export function droppedItems(state: SessionState): DroppedItem[] {
     text: truncateWords(line.text, 8),
     fullText: line.text,
     dropReason: line.dropReason,
-    note: dropNote(line.dropReason, true),
+    note: dropNote(line.dropReason),
   }));
 }
 

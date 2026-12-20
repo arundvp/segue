@@ -92,6 +92,8 @@
       .top-actions { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; }
       .finished-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
       .finished-summary { color: var(--secondary); font-size: 14px; }
+      .mic-log-link { color: var(--muted); font-size: 12px; text-decoration: underline; white-space: nowrap; margin-left: 12px; }
+      .mic-log-link:hover { color: var(--secondary); }
       .live-grid { flex: 1 1 auto; width: 100%; max-width: 1560px; min-height: 0; margin: 0 auto; padding: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: stretch; overflow: hidden; }
       .stage-column { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 22px; overflow: hidden; }
       .stage-column > * { flex: 0 0 auto; }
@@ -270,6 +272,7 @@
             Edit script
           </button>
         </div>
+        <a id="save-mic-log" class="mic-log-link" href="#" hidden>Save mic log</a>
       </header>
       <main class="live-grid">
         <section class="stage-column">

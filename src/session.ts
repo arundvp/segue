@@ -75,7 +75,38 @@ export class Session extends SessionBase {
           }
         }
       } else {
-        this.coverage.observe(currentId, word);
+        const recent = heard.state.recent;
+        const lastRecent = recent.length > 0 ? recent[recent.length - 1] : null;
+        const matchedId = normalize(word) !== '' && lastRecent !== null
+          ? this.script[lastRecent]?.pointId
+          : undefined;
+        this.coverage.observe(matchedId && matchedId !== currentId ? matchedId : currentId, word);
+
+        const positionAfter = this.align.position;
+        const newLineId = positionAfter > positionBefore
+          ? this.script[positionAfter - 1]?.pointId
+          : undefined;
+        if (newLineId && newLineId !== currentId) {
+          let lineStart = positionAfter - 1;
+          while (lineStart > 0 && this.script[lineStart - 1]?.pointId === newLineId) {
+            lineStart -= 1;
+          }
+          const matchedSet = new Set(this.align.matched);
+          let content = 0;
+          let matchedContent = 0;
+          for (let index = lineStart; index < positionAfter; index += 1) {
+            const entry = this.script[index];
+            if (!entry || entry.pointId !== newLineId || isCommon(entry.word)) continue;
+            content += 1;
+            if (matchedSet.has(index)) matchedContent += 1;
+          }
+          if (content > 0 && matchedContent * 2 >= content) {
+            for (let index = lineStart; index < positionAfter; index += 1) {
+              const entry = this.script[index];
+              if (entry?.pointId === newLineId) this.coverage.observe(newLineId, entry.word);
+            }
+          }
+        }
       }
       let event = heard.event;
       if (heard.event === 'SKIPPED') {

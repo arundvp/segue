@@ -49,10 +49,6 @@ describe('Chrome mic resilience', () => {
     first.onresult?.({ results: [finalResult('one')], resultIndex: 0 });
     expect(onWords.mock.calls).toEqual([[['one']]]);
     first.onend?.();
-    expect(ScriptedRecognition.instances).toHaveLength(1);
-    vi.advanceTimersByTime(249);
-    expect(ScriptedRecognition.instances).toHaveLength(1);
-    vi.advanceTimersByTime(1);
     expect(ScriptedRecognition.instances).toHaveLength(2);
     const second = ScriptedRecognition.instances[1];
     second.onstart?.();

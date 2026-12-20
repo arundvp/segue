@@ -166,11 +166,11 @@ describe('live zones', () => {
     ]);
   });
 
-  it('writes dropped notes for each reason and only invites a retry while time remains', () => {
-    expect(dropNote('must-say', true)).toBe('Dropped to protect your must-say points. Say it anyway and it counts.');
+  it('writes dropped notes for each reason without inviting a retry', () => {
+    expect(dropNote('must-say', true)).toBe('Dropped to protect your must-say points.');
     expect(dropNote('time', false)).toBe('Dropped: no time left.');
-    expect(dropNote('catch-up', true)).toBe('Dropped to fit the time. Say it anyway and it counts.');
-    expect(dropNote('time', false)).not.toContain('Say it anyway');
+    expect(dropNote('catch-up', true)).toBe('Dropped to fit the time.');
+    expect(dropNote('must-say', true)).not.toContain('Say it anyway');
   });
 
   it('summarises the finished state', () => {
